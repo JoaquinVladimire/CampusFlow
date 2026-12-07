@@ -163,7 +163,14 @@ const fieldDefinitions = {
   ]
 };
 
-const $now = () => new Date().toISOString().slice(0,10);
+const $now = () => {
+  const now = new Date();
+  const local = new Date(
+    now.getTime() - now.getTimezoneOffset() * 60000
+  );
+
+  return local.toISOString().slice(0, 10);
+};
 
 const records = name => cache[name] || [];
 
@@ -1074,9 +1081,14 @@ function scopedRecords(page,collectionName) {
     );
   }
 
-  if (page === "browse-events") {
-    list = list.filter(r => r.status === "Approved");
-  }
+ if (page === "browse-events") {
+  const today = $now();
+
+  list = list.filter(r =>
+    r.status === "Approved" &&
+    (!r.eventDate || r.eventDate >= today)
+  );
+}
 
   if (page === "event-review") {
     list = list.filter(r =>
@@ -1304,15 +1316,23 @@ function renderCells(name,r) {
 }
 
 function renderActions(page,name,r) {
+
+  // Students cannot edit or delete attendance.
+  if (
+    page === "attendance-history" ||
+    (name === "attendance" && currentUser.role === "Student")
+  ) {
+    return "View only";
+  }
+
   if (page === "browse-events") {
-    const registered = records("registrations").some(x =>
+    const registered = records("registrations").find(x =>
       x.eventId === r.id &&
-      x.studentId === currentUser.id &&
-      x.status === "Registered"
+      x.studentId === currentUser.id
     );
 
     return registered
-      ? `<span class="status status-active">Registered</span>`
+      ? statusBadge(registered.status || "Registered")
       : `
         <button class="action-btn"
           onclick="registerForEvent('${r.id}')">
@@ -1435,19 +1455,27 @@ function selectOptions(type,selected) {
     ]);
   }
 
-  if (type === "room") {
-    items = records("rooms").map(x => [
+if (type === "room") {
+  items = records("rooms")
+    .filter(x =>
+      String(x.status || "").toLowerCase() === "available"
+    )
+    .map(x => [
       x.id,
       x.roomName
     ]);
-  }
+}
 
-  if (type === "event") {
-    items = records("events").map(x => [
+if (type === "event") {
+  items = records("events")
+    .filter(x =>
+      ["Approved", "Completed"].includes(x.status)
+    )
+    .map(x => [
       x.id,
       x.title
     ]);
-  }
+}
 
   if (type === "student") {
     items = records("users")
@@ -1597,10 +1625,16 @@ window.openRecordModal = (name,record=null) => {
         "officer"
       ].includes(type)) {
         html += `
-          <select name="${key}" required>
-            <option value="">Select ${label}</option>
-            ${selectOptions(type,value)}
-          </select>
+          <select
+  name="${key}"
+  required
+  ${name === "attendance" && key === "eventId"
+    ? 'onchange="updateAttendanceEventDate(this.value)"'
+    : ""}
+>
+  <option value="">Select ${label}</option>
+  ${selectOptions(type,value)}
+</select>
         `;
 
       } else if (type === "textarea") {
@@ -1611,11 +1645,14 @@ window.openRecordModal = (name,record=null) => {
       } else {
         html += `
           <input
-            type="${type}"
-            name="${key}"
-            value="${escapeHTML(value)}"
-            ${type === "number" ? 'min="0"' : ""}
-            required>
+  type="${type}"
+  name="${key}"
+  value="${escapeHTML(value)}"
+  ${type === "number" ? 'min="0"' : ""}
+  ${name === "attendance" && key === "attendanceDate"
+    ? "readonly"
+    : ""}
+  required>
         `;
       }
 
@@ -1641,6 +1678,19 @@ window.openRecordModal = (name,record=null) => {
   $("modalOverlay").classList.remove("hidden");
 
   $("recordForm").addEventListener("submit",saveRecord);
+};
+window.updateAttendanceEventDate = eventId => {
+
+  const selectedEvent = getById("events", eventId);
+
+  const dateField =
+    $("recordForm")?.elements.attendanceDate;
+
+  if (dateField) {
+    dateField.value =
+      selectedEvent?.eventDate || "";
+  }
+
 };
 
 /* EDIT RECORD */
@@ -1685,6 +1735,106 @@ async function saveRecord(e) {
     }
 
     const name = activeCollection;
+    // STUDENT ATTENDANCE PERMISSION
+if (
+  name === "attendance" &&
+  !(isAdmin() || isOfficer() || isAdviser())
+) {
+  throw new Error(
+    "Students may only view attendance records."
+  );
+}
+
+// ROOM AVAILABILITY VALIDATION
+if (name === "events" || name === "reservations") {
+
+  const roomId =
+    name === "events"
+      ? payload.venueId
+      : payload.roomId;
+
+  if (!roomId) {
+    throw new Error("Please select an available room.");
+  }
+
+  const roomSnap = await getDoc(
+    doc(db, "rooms", roomId)
+  );
+
+  if (
+    !roomSnap.exists() ||
+    String(roomSnap.data().status || "").toLowerCase() !== "available"
+  ) {
+    throw new Error(
+      "That room is no longer available. Please select another room."
+    );
+  }
+}
+
+// ATTENDANCE EVENT VALIDATION
+if (name === "attendance") {
+
+  const selectedEvent = getById(
+    "events",
+    payload.eventId
+  );
+
+  if (
+    !selectedEvent ||
+    !["Approved", "Completed"].includes(selectedEvent.status)
+  ) {
+    throw new Error(
+      "Select a valid approved or completed event."
+    );
+  }
+
+  payload.organizationId =
+    selectedEvent.organizationId || "";
+
+  payload.attendanceDate =
+    selectedEvent.eventDate || "";
+
+  if (!payload.attendanceDate) {
+    throw new Error(
+      "The selected event has no scheduled date."
+    );
+  }
+
+  const attendanceId =
+    `${payload.eventId}_${payload.studentId}`;
+
+  const duplicateRef = doc(
+    db,
+    "attendance",
+    attendanceId
+  );
+
+  const duplicateSnap = await getDoc(duplicateRef);
+
+  const legacyDuplicates = await getDocs(
+  query(
+    collection(db, "attendance"),
+    where("eventId", "==", payload.eventId),
+    where("studentId", "==", payload.studentId),
+    where("organizationId", "==", payload.organizationId)
+  )
+);
+
+  if (
+    (duplicateSnap.exists() && duplicateSnap.id !== editingId) ||
+    legacyDuplicates.docs.some(
+      item => item.id !== editingId
+    )
+  ) {
+    throw new Error(
+      "Attendance has already been recorded for this student and event."
+    );
+  }
+
+  if (!editingId) {
+    editingId = attendanceId;
+  }
+}
 
     if (name === "users") {
       const existing = getById("users",editingId);
@@ -1759,9 +1909,16 @@ async function saveRecord(e) {
       }
 
       const ref = editingId
-        ? doc(db,name,editingId)
-        : doc(collection(db,name));
-
+  ? doc(db, name, editingId)
+  : (
+      name === "attendance"
+        ? doc(
+            db,
+            "attendance",
+            `${payload.eventId}_${payload.studentId}`
+          )
+        : doc(collection(db, name))
+    );
       if (editingId) {
         await updateDoc(ref,{
           ...payload,
@@ -1794,6 +1951,16 @@ async function saveRecord(e) {
 /* DELETE RECORD */
 
 window.deleteRecord = async (name,id) => {
+
+  if (
+  name === "attendance" &&
+  !(isAdmin() || isOfficer() || isAdviser())
+) {
+  return showToast(
+    "Students may only view attendance records."
+  );
+}
+
   if (!confirm("Are you sure you want to delete this record?")) {
     return;
   }
@@ -1964,56 +2131,74 @@ window.rejectRole = async uid => {
 ===================================== */
 
 window.registerForEvent = async eventId => {
-  if (currentUser.role !== "Student") {
-    return showToast("Only students can register for events.");
+
+  if (currentUser?.role !== "Student") {
+    return showToast("Only students can register.");
   }
 
-  const event = getById("events",eventId);
+  const event = getById("events", eventId);
 
-  if (!event || event.status !== "Approved") {
-    return showToast("This event is not available.");
+  if (
+    !event ||
+    event.status !== "Approved" ||
+    !event.eventDate ||
+    event.eventDate < $now()
+  ) {
+    return showToast("This event is not available for registration.");
   }
 
-  const registrationId =
-    `${eventId}_${currentUser.id}`;
+  const registrationId = `${eventId}_${currentUser.id}`;
+  const attendanceId = `${eventId}_${currentUser.id}`;
 
-  const ref = doc(db,"registrations",registrationId);
+  const batch = writeBatch(db);
+
+  batch.set(
+    doc(db, "registrations", registrationId),
+    {
+      eventId,
+      studentId: currentUser.id,
+      organizationId: event.organizationId,
+      registrationDate: $now(),
+      status: "Registered",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    }
+  );
+
+  batch.set(
+    doc(db, "attendance", attendanceId),
+    {
+      eventId,
+      studentId: currentUser.id,
+      organizationId: event.organizationId,
+      attendanceDate: event.eventDate,
+      status: "Present",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    }
+  );
 
   try {
-    await runTransaction(db,async tx => {
-      const existing = await tx.get(ref);
 
-      if (
-        existing.exists() &&
-        existing.data().status === "Registered"
-      ) {
-        throw new Error("You are already registered.");
-      }
+    await batch.commit();
 
-      tx.set(
-        ref,
-        {
-          eventId,
-          studentId:currentUser.id,
-          organizationId:event.organizationId,
-          registrationDate:$now(),
-          status:"Registered",
-          createdAt:serverTimestamp()
-        },
-        {merge:true}
-      );
-    });
-
-    showToast("Successfully registered for the event.");
+    showToast(
+      "Successfully registered and attendance recorded."
+    );
 
     await navigate(currentPage);
 
   } catch (error) {
-  console.error("REGISTER ERROR:", error.code, error.message);
-  alert((error.code || "NO_CODE") + "\n" + error.message);
-} finally {
-  isRegistering = false;   // <-- idagdag ito
-}
+
+    console.error("REGISTRATION ERROR:", error);
+
+    showToast(
+      error.code === "permission-denied"
+        ? "You are already registered or do not have permission."
+        : error.message
+    );
+
+  }
 };
 
 /* CANCEL REGISTRATION */
@@ -2218,25 +2403,46 @@ function renderProfile() {
       </div>
 
       <div class="content-card">
+  <h3>Event Summary</h3>
 
-        <div class="section-heading">
-          <h2>Personal Information</h2>
+  ${
+    ev.map(e => `
+      <div class="detail-row">
 
-          <button class="add-btn"
-            onclick="editProfile()">
-            Edit Profile
-          </button>
+        <div style="flex:1">
+
+          <strong>
+            ${escapeHTML(e.title || "Untitled Event")}
+          </strong>
+
+          <div style="margin-top:6px;color:var(--muted)">
+            Date:
+            ${escapeHTML(e.eventDate || "Not scheduled")}
+          </div>
+
+          <div style="margin-top:4px;color:var(--muted)">
+            Venue:
+            ${escapeHTML(roomName(e.venueId))}
+          </div>
+
+          <div style="margin-top:4px;color:var(--muted)">
+            Organization:
+            ${escapeHTML(organizationName(e.organizationId))}
+          </div>
+
         </div>
 
-        ${profileRow("Full Name",u.fullName)}
-        ${profileRow("Email Address",u.email)}
-        ${profileRow("Contact Number",u.contactNumber)}
-        ${profileRow("Role",u.role)}
-        ${profileRow("Organization",organizationName(u.organizationId))}
-        ${profileRow("Account Status",u.status)}
-        ${profileRow("User ID",u.id)}
+        ${statusBadge(e.status)}
 
       </div>
+    `).join("") ||
+
+    `<div class="empty-state">
+      No event data available.
+    </div>`
+  }
+
+</div>
 
     </div>
   `;
