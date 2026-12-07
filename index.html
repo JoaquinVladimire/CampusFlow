@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CampusFlow | Campus Management System</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="icon" href="assets/logo.png">
+</head>
+<body>
+
+    <!-- AUTHENTICATION -->
+    <main id="authPage" class="auth-page">
+        <section class="auth-brand">
+            <div class="brand-content">
+                <img src="assets/Designer.png" alt="CampusFlow Logo">
+                <span class="brand-tag">CAMPUS OPERATIONS, CONNECTED</span>
+                <h1>Make every campus moment count.</h1>
+                <p>Manage campus events, organizations, facilities, and student participation in one connected platform.</p>
+            </div>
+            <div class="brand-footer">CAMPUS FLOW MANAGEMENT SYSTEM</div>
+        </section>
+
+        <section class="auth-panel">
+
+            <!-- LOGIN -->
+            <div class="auth-card" id="loginSection">
+                <span class="eyebrow">WELCOME BACK</span>
+                <h2>Sign in to Campus Flow</h2>
+                <p class="muted">Enter your account details to continue.</p>
+
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label>Email Address</label>
+                        <input type="email" id="loginEmail"
+                               placeholder="name@campus.edu" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Password</label>
+                        <div class="password-wrap">
+                            <input type="password" id="loginPassword"
+                                   placeholder="Enter password" required>
+                            <button type="button" class="show-btn"
+                                    onclick="togglePassword('loginPassword', this)">
+                                Show
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="form-options">
+                        <label class="remember">
+                            <input type="checkbox" id="rememberMe">
+                            Remember me
+                        </label>
+                        <button type="button" class="text-btn"
+                                onclick="showAuth('forgot')">
+                            Forgot password?
+                        </button>
+                    </div>
+
+                    <p class="message" id="loginMessage"></p>
+
+                    <button type="submit" class="primary-btn">
+                        Sign In <span>→</span>
+                    </button>
+                </form>
+
+                <div class="auth-switch">
+                    Don't have an account?
+                    <button onclick="showAuth('register')">Create Account</button>
+                </div>
+            </div>
+
+            <!-- REGISTER -->
+            <div class="auth-card hidden" id="registerSection">
+                <span class="eyebrow">JOIN CAMPUS FLOW</span>
+                <h2>Create an account</h2>
+                <p class="muted">Fill in your information to get started.</p>
+
+                <form id="registerForm">
+                    <div class="form-group">
+                        <label>Full Name</label>
+                        <input type="text" id="regName"
+                               placeholder="Full name" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Email Address</label>
+                        <input type="email" id="regEmail"
+                               placeholder="name@campus.edu" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Contact Number</label>
+                        <input type="tel" id="regContact"
+                               placeholder="+63 9XX XXX XXXX" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Role</label>
+                        <select id="regRole" required>
+                            <option value="Student">Student</option>
+                            <option value="Organization Officer">Organization Officer</option>
+                            <option value="Organization Adviser">Organization Adviser</option>
+                        </select>
+                        <small>Administrator accounts are created separately.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Password</label>
+                        <div class="password-wrap">
+                            <input type="password" id="regPassword"
+                                   placeholder="Minimum 8 characters" required>
+                            <button type="button" class="show-btn"
+                                    onclick="togglePassword('regPassword', this)">Show</button>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Confirm Password</label>
+                        <div class="password-wrap">
+                            <input type="password" id="confirmPassword"
+                                   placeholder="Confirm password" required>
+                            <button type="button" class="show-btn"
+                                    onclick="togglePassword('confirmPassword', this)">Show</button>
+                        </div>
+                    </div>
+
+                    <p class="message" id="registerMessage"></p>
+
+                    <button type="submit" class="primary-btn">
+                        Create Account <span>→</span>
+                    </button>
+                </form>
+
+                <div class="auth-switch">
+                    Already registered?
+                    <button onclick="showAuth('login')">Sign In</button>
+                </div>
+            </div>
+
+            <!-- FORGOT PASSWORD -->
+            <div class="auth-card hidden" id="forgotSection">
+                <span class="eyebrow">ACCOUNT RECOVERY</span>
+                <h2>Forgot password?</h2>
+                <p class="muted">Enter your email address to request a password reset.</p>
+
+                <form id="forgotForm">
+                    <div class="form-group">
+                        <label>Email Address</label>
+                        <input type="email" id="forgotEmail"
+                               placeholder="name@campus.edu" required>
+                    </div>
+
+                    <p class="message" id="forgotMessage"></p>
+
+                    <button type="submit" class="primary-btn">
+                        Send Reset Link
+                    </button>
+                </form>
+
+                <button class="back-btn" onclick="showAuth('login')">
+                    ← Back to Login
+                </button>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- MAIN APPLICATION -->
+    <div id="appPage" class="app-layout hidden">
+
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-brand">
+                <img src="assets/Designer.png" alt="CampusFlow">
+                <div>
+                    <h2>Campus<span>Flow</span></h2>
+                    <small>MANAGEMENT SYSTEM</small>
+                </div>
+            </div>
+
+            <div class="sidebar-profile">
+                <div class="avatar" id="sidebarAvatar">U</div>
+                <div>
+                    <strong id="sidebarName">User</strong>
+                    <small id="sidebarRole">Student</small>
+                </div>
+            </div>
+
+            
+<nav id="sidebarNav">
+    <div class="nav-label">WORKSPACE</div>
+
+    <button
+        class="nav-item active"
+        data-page="dashboard"
+        onclick="navigate('dashboard')">
+        <span>▦</span> Dashboard
+    </button>
+
+    <div class="nav-label">MANAGEMENT</div>
+
+    <div id="managementNav"></div>
+
+    <div class="nav-label">ACCOUNT</div>
+
+    <button
+        class="nav-item"
+        data-page="profile"
+        onclick="navigate('profile')">
+        <span>◉</span> My Profile
+    </button>
+</nav>
+
+
+            <div class="sidebar-bottom">
+                <div class="online-status"><span></span> Firebase mode active</div>
+                <button class="logout-btn" onclick="logout()">↪ Sign Out</button>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <header class="topbar">
+                <button class="menu-btn" onclick="toggleSidebar()">☰</button>
+                <div>
+                    <span class="topbar-label">CAMPUS FLOW / WORKSPACE</span>
+                    <h3 id="pageHeading">Dashboard</h3>
+                </div>
+                <div class="topbar-right">
+                    <button class="notification-btn" onclick="openNotifications()">♧</button>
+                    <div class="topbar-user">
+                        <div class="avatar small-avatar" id="topAvatar">U</div>
+                        <span id="topName">User</span>
+                    </div>
+                </div>
+            </header>
+
+            <div id="pageContent" class="page-content"></div>
+        </main>
+    </div>
+
+    <!-- MODAL -->
+    <div class="modal-overlay hidden" id="modalOverlay">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="modalTitle">Add Record</h3>
+                <button type="button" onclick="closeModal()">×</button>
+            </div>
+            <div id="modalBody"></div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>
