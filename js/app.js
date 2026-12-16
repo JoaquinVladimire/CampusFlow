@@ -15,6 +15,23 @@ import {
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
 
+
+function updateLoadingMessage(message) {
+    const element = document.getElementById("loadingMessage");
+
+    if (element) {
+        element.textContent = message;
+    }
+}
+
+function hideLoadingScreen() {
+  const screen = document.getElementById("loadingScreen");
+
+  if (screen) {
+    screen.classList.add("hide");
+  }
+}
+
 const $ = id => document.getElementById(id);
 
 const COLLECTIONS = [
@@ -58,7 +75,6 @@ const navItems = {
     ["reservations","▦","Reservations"],
     ["attendance","✓","Attendance"],
     ["reports","▥","Reports"],
-    ["settings","⚙","System Settings"]
   ],
   "Organization Officer":[
     ["my-organization","▤","My Organization"],
@@ -268,26 +284,39 @@ async function loadCollection(name) {
   const root = collection(db,name);
   let request;
 
-  if (name === "users") {
-    if (isAdmin()) {
-      request = getDocs(root);
-    } else if (isOfficer() || isAdviser()) {
-      request = getDocs(
-        query(
-          root,
-          where("role","in",[
-            "Student",
-            "Organization Officer",
-            "Organization Adviser"
-          ])
-        )
-      );
-    } else {
-      cache.users = [currentUser];
-      return cache.users;
+  
+if (name === "users") {
+
+  if (isAdmin()) {
+
+    request = getDocs(root);
+
+  } else if (isOfficer() || isAdviser()) {
+
+    if (!currentUser.organizationId) {
+      cache.users = [];
+      return [];
     }
 
-  } else if (name === "events") {
+    // Only load users from the assigned organization.
+    request = getDocs(
+      query(
+        root,
+        where(
+          "organizationId",
+          "==",
+          currentUser.organizationId
+        )
+      )
+    );
+
+  } else {
+
+    cache.users = [currentUser];
+    return cache.users;
+
+  }
+}else if (name === "events") {
 
     if (isAdmin()) {
       request = getDocs(root);
@@ -457,6 +486,18 @@ $("loginForm").addEventListener("submit",async e => {
 });
 
 /* REGISTER */
+$("regRole").addEventListener("change", function () {
+
+    const isStudent = this.value === "Student";
+
+    $("courseField").style.display =
+        isStudent ? "block" : "none";
+
+    $("yearLevelField").style.display =
+        isStudent ? "block" : "none";
+});
+
+$("regRole").dispatchEvent(new Event("change"));
 
 $("registerForm").addEventListener("submit",async e => {
   e.preventDefault();
@@ -465,7 +506,18 @@ $("registerForm").addEventListener("submit",async e => {
   const email = $("regEmail").value.trim().toLowerCase();
   const contactNumber = $("regContact").value.trim();
   const requested = $("regRole").value;
-  const password = $("regPassword").value;
+
+const yearLevel =
+  requested === "Student"
+    ? $("regYearLevel").value
+    : "";
+
+const course =
+  requested === "Student"
+    ? $("regCourse").value
+    : "";
+
+const password = $("regPassword").value;
   const confirm = $("confirmPassword").value;
   const message = $("registerMessage");
 
@@ -494,6 +546,23 @@ $("registerForm").addEventListener("submit",async e => {
     );
   }
 
+  if (requested === "Student") {
+
+    if (!course) {
+        return setMessage(
+            message,
+            "Please select a course."
+        );
+    }
+
+    if (!yearLevel) {
+        return setMessage(
+            message,
+            "Please select a year level."
+        );
+    }
+}
+
 try {
     isRegistering = true;
     const credential =
@@ -516,30 +585,33 @@ try {
     );
 
     await setDoc(
-      doc(
-        db,
-        "users",
-        credential.user.uid
-      ),
-      {
-        uid: credential.user.uid,
-        fullName,
-        email,
-        contactNumber,
-        role: "Student",
+  doc(
+    db,
+    "users",
+    credential.user.uid
+  ),
+  {
+      uid: credential.user.uid,
+      fullName,
+      email,
+      contactNumber,
+      course,
+      yearLevel,
 
-        ...(privilegedRequest
-          ? { requestedRole: requested }
-          : {}),
+    role: "Student",
 
-        status:
-          privilegedRequest
-            ? "Pending"
-            : "Active",
+    ...(privilegedRequest
+      ? { requestedRole: requested }
+      : {}),
 
-        organizationId: "",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+    status:
+      privilegedRequest
+        ? "Pending"
+        : "Active",
+
+    organizationId: "",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
       }
     );
 
@@ -623,8 +695,10 @@ function friendlyAuthError(error) {
    AUTO LOGIN / AUTH STATE
 ===================================== */
 
-onAuthStateChanged(auth,async firebaseUser => {
-  if (isRegistering) return;   
+onAuthStateChanged(auth, async firebaseUser => {
+
+  if (isRegistering) return;
+
   authReady = true;
 
   if (!firebaseUser) {
@@ -634,12 +708,14 @@ onAuthStateChanged(auth,async firebaseUser => {
     $("authPage").classList.remove("hidden");
 
     window.showAuth("login");
+
+    hideLoadingScreen();
     return;
   }
 
   try {
     const profileSnap = await getDoc(
-      doc(db,"users",firebaseUser.uid)
+      doc(db, "users", firebaseUser.uid)
     );
 
     if (!profileSnap.exists()) {
@@ -650,6 +726,7 @@ onAuthStateChanged(auth,async firebaseUser => {
         "Your account profile is missing. Contact the administrator."
       );
 
+      hideLoadingScreen();
       return;
     }
 
@@ -665,11 +742,12 @@ onAuthStateChanged(auth,async firebaseUser => {
           : "Your account is not active. Contact the administrator."
       );
 
+      hideLoadingScreen();
       return;
     }
 
     currentUser = {
-      id:firebaseUser.uid,
+      id: firebaseUser.uid,
       ...profile
     };
 
@@ -677,13 +755,18 @@ onAuthStateChanged(auth,async firebaseUser => {
 
     enterApplication();
 
+    hideLoadingScreen();
+
   } catch (error) {
-    console.error(error);
+    console.error("CampusFlow loading error:", error);
 
     showToast("Unable to load your CampusFlow profile.");
 
     await signOut(auth);
+
+    hideLoadingScreen();
   }
+
 });
 
 /* LOGOUT */
@@ -766,7 +849,7 @@ async function navigate(page) {
     if (page === "dashboard") {
       await renderDashboard();
     } else if (page === "profile") {
-      renderProfile();
+      await renderProfile();
     } else if (page === "reports") {
       renderReports();
     } else if (page === "settings") {
@@ -776,16 +859,22 @@ async function navigate(page) {
     }
 
   } catch (error) {
-    console.error(error);
 
-    $("pageContent").innerHTML = `
-      <div class="content-card">
-        <div class="empty-state">
-          Unable to load records. Check your connection and Firestore permissions.
-        </div>
+  console.error("NAVIGATION ERROR:", {
+    code: error.code,
+    message: error.message,
+    page: currentPage
+  });
+
+  $("pageContent").innerHTML = `
+    <div class="content-card">
+      <div class="empty-state">
+        Unable to load records.
+        ${escapeHTML(error.code || error.message)}
       </div>
-    `;
-  }
+    </div>
+  `;
+}
 }
 
 window.navigate = navigate;
@@ -866,7 +955,10 @@ async function renderDashboard() {
       [
         "Available Events",
         records("events").filter(
-          e => e.status === "Approved"
+         e =>
+            e.status === "Approved" &&
+            e.eventDate &&
+            e.eventDate >= $now()
         ).length,
         "◷"
       ],
@@ -893,7 +985,11 @@ async function renderDashboard() {
       isAdmin() ||
       isOfficer() ||
       isAdviser() ||
-      e.status === "Approved"
+      (
+        e.status === "Approved" &&
+        e.eventDate &&
+        e.eventDate >= $now()
+      )
     ) &&
     (
       !currentUser.organizationId ||
@@ -901,7 +997,7 @@ async function renderDashboard() {
       e.organizationId === currentUser.organizationId ||
       currentUser.role === "Student"
     )
-  );
+);
 
   $("pageContent").innerHTML = `
     <section class="welcome-banner">
@@ -1216,10 +1312,13 @@ function renderManagementPage(page) {
               list.length
                 ? list.map(r => `
                     <tr>
-                      <td>${escapeHTML(r.id)}</td>
-                      ${renderCells(collectionName,r)}
-                      <td>${renderActions(page,collectionName,r)}</td>
-                    </tr>
+  <td title="${escapeHTML(r.id)}">
+    ${escapeHTML(r.id.substring(0,10))}...
+  </td>
+  ${renderCells(collectionName,r)}
+  <td>${renderActions(page,collectionName,r)}</td>
+</tr>
+
                   `).join("")
                 : `
                   <tr>
@@ -2380,72 +2479,152 @@ window.filterTable = () => {
    PROFILE
 ===================================== */
 
-function renderProfile() {
-  const u = currentUser;
 
-  $("pageContent").innerHTML = `
-    <div class="profile-grid">
+async function renderProfile() {
 
-      <div class="content-card profile-card">
+  try {
 
-        <div class="avatar profile-avatar">
-          ${escapeHTML(u.fullName.charAt(0).toUpperCase())}
+    // Always retrieve the latest profile from Firestore.
+    const profileSnap = await getDoc(
+      doc(db, "users", currentUser.id)
+    );
+
+    if (!profileSnap.exists()) {
+      throw new Error("User profile does not exist.");
+    }
+
+    const u = profileSnap.data();
+
+    // Keep current user data synchronized.
+    currentUser = {
+      ...currentUser,
+      ...u,
+      id: auth.currentUser.uid,
+      email: auth.currentUser.email || u.email
+    };
+
+    updateUserDisplay();
+
+    const fullName = u.fullName || "User";
+    const initial = fullName.charAt(0).toUpperCase();
+
+    const photoURL =
+      /^https?:\/\//i.test(u.photoURL || "")
+        ? u.photoURL
+        : "";
+
+    const avatarContent = photoURL
+      ? `<img src="${escapeHTML(photoURL)}"
+              alt="Profile Picture"
+              style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
+      : escapeHTML(initial);
+
+    $("pageContent").innerHTML = `
+
+      <div class="profile-grid">
+
+        <div class="content-card profile-card">
+
+          <div class="avatar profile-avatar">
+            ${avatarContent}
+          </div>
+
+          <h3>${escapeHTML(fullName)}</h3>
+
+          <p>${escapeHTML(u.role || "Student")}</p>
+
+          <br>
+
+          ${statusBadge(u.status)}
+
         </div>
 
-        <h3>${escapeHTML(u.fullName)}</h3>
+        <div class="content-card">
 
-        <p>${escapeHTML(u.role)}</p>
+          <h3>Personal Information</h3>
 
-        <br>
+          ${profileRow("Full Name", fullName)}
 
-        ${statusBadge(u.status)}
+          ${profileRow(
+            "Student ID",
+            u.studentId
+          )}
+
+          ${profileRow(
+            "Email Address",
+            currentUser.email
+          )}
+
+          ${profileRow(
+            "Contact Number",
+            u.contactNumber
+          )}
+
+          ${profileRow(
+            "Course / Program",
+            u.course || u.program
+          )}
+
+          ${profileRow(
+            "Year Level",
+            u.yearLevel
+          )}
+
+          ${profileRow(
+            "Organization",
+            u.organizationId
+              ? organizationName(u.organizationId)
+              : "Not assigned"
+          )}
+
+          ${profileRow(
+            "Role",
+            u.role
+          )}
+
+          ${profileRow(
+            "Account Status",
+            u.status
+          )}
+
+          ${profileRow(
+            "Address",
+            u.address
+          )}
+
+          <button
+            class="add-btn"
+            onclick="editProfile()"
+            style="margin-top:15px">
+
+            Edit Profile
+
+          </button>
+
+        </div>
 
       </div>
 
+    `;
+
+  } catch (error) {
+
+    console.error(
+      "PROFILE LOADING ERROR:",
+      error.code,
+      error.message
+    );
+
+    $("pageContent").innerHTML = `
       <div class="content-card">
-  <h3>Event Summary</h3>
-
-  ${
-    ev.map(e => `
-      <div class="detail-row">
-
-        <div style="flex:1">
-
-          <strong>
-            ${escapeHTML(e.title || "Untitled Event")}
-          </strong>
-
-          <div style="margin-top:6px;color:var(--muted)">
-            Date:
-            ${escapeHTML(e.eventDate || "Not scheduled")}
-          </div>
-
-          <div style="margin-top:4px;color:var(--muted)">
-            Venue:
-            ${escapeHTML(roomName(e.venueId))}
-          </div>
-
-          <div style="margin-top:4px;color:var(--muted)">
-            Organization:
-            ${escapeHTML(organizationName(e.organizationId))}
-          </div>
-
+        <div class="empty-state">
+          Unable to load your profile.
+          Please check your Firestore permissions.
         </div>
-
-        ${statusBadge(e.status)}
-
       </div>
-    `).join("") ||
+    `;
 
-    `<div class="empty-state">
-      No event data available.
-    </div>`
   }
-
-</div>
-
-    </div>
-  `;
 }
 
 function profileRow(label,value) {
@@ -2740,6 +2919,33 @@ function closeModalFallback() {
   $("modalOverlay").classList.add("hidden");
 }
 
+document.addEventListener("DOMContentLoaded", () => {
+
+    const profileMenu =
+        document.querySelector(".profile-menu");
+
+    const profileDropdown =
+        document.querySelector(".profile-dropdown");
+
+    if (profileMenu && profileDropdown) {
+
+        profileMenu.addEventListener("click", (e) => {
+
+            e.stopPropagation();
+
+            profileDropdown.classList.toggle("open");
+
+        });
+
+        document.addEventListener("click", () => {
+
+            profileDropdown.classList.remove("open");
+
+        });
+
+    }
+
+});
 /* =====================================
    RESERVATION HELPER
 ===================================== */

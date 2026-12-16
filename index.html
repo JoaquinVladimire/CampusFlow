@@ -5,15 +5,39 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CampusFlow | Campus Management System</title>
     <link rel="stylesheet" href="css/style.css">
-    <link rel="icon" href="assets/logo.png">
+    <link rel="icon" href="assets/CampusFlowLogo.png">
 </head>
 <body>
+
+<!-- CAMPUSFLOW LOADING SCREEN -->
+<div id="loadingScreen" class="loading-screen">
+
+    <div class="loading-content">
+
+        <img
+            src="assets/CampusFlowLogo.png"
+            alt="CampusFlow"
+            class="loading-logo">
+
+        <h2>Campus<span>Flow</span></h2>
+
+        <p>Connecting your campus experience...</p>
+
+        <div class="loading-spinner"></div>
+
+        <small id="loadingMessage">
+            Initializing system...
+        </small>
+
+    </div>
+
+</div>
 
     <!-- AUTHENTICATION -->
     <main id="authPage" class="auth-page">
         <section class="auth-brand">
             <div class="brand-content">
-                <img src="assets/Designer.png" alt="CampusFlow Logo">
+                <img src="assets/CampusFlowLogo.png" alt="CampusFlow Logo">
                 <span class="brand-tag">CAMPUS OPERATIONS, CONNECTED</span>
                 <h1>Make every campus moment count.</h1>
                 <p>Manage campus events, organizations, facilities, and student participation in one connected platform.</p>
@@ -97,6 +121,33 @@
                                placeholder="+63 9XX XXX XXXX" required>
                     </div>
 
+
+<div class="form-group" id="yearLevelField">
+    <label>Year Level</label>
+    <select id="regYearLevel" required>
+        <option value="">Select Year Level</option>
+        <option value="1st Year">1st Year</option>
+        <option value="2nd Year">2nd Year</option>
+        <option value="3rd Year">3rd Year</option>
+        <option value="4th Year">4th Year</option>
+        <option value="5th Year">5th Year</option>
+    </select>
+</div>
+
+<div class="form-group" id="courseField">
+    <label for="regCourse">Course</label>
+
+    <select id="regCourse" required>
+        <option value="">Select Course</option>
+        <option value="BSIT">BSIT</option>
+        <option value="BSCS">BSCS</option>
+        <option value="BSIS">BSIS</option>
+        <option value="BSA">BSA</option>
+        <option value="BSBA">BSBA</option>
+        <option value="BSTM">BSTM</option>
+    </select>
+</div>
+
                     <div class="form-group">
                         <label>Role</label>
                         <select id="regRole" required>
@@ -172,21 +223,30 @@
     <div id="appPage" class="app-layout hidden">
 
         <aside class="sidebar" id="sidebar">
-            <div class="sidebar-brand">
-                <img src="assets/Designer.png" alt="CampusFlow">
-                <div>
-                    <h2>Campus<span>Flow</span></h2>
-                    <small>MANAGEMENT SYSTEM</small>
-                </div>
-            </div>
+            <div class="sidebar-brand"
+     onclick="navigate('dashboard')">
 
-            <div class="sidebar-profile">
-                <div class="avatar" id="sidebarAvatar">U</div>
-                <div>
-                    <strong id="sidebarName">User</strong>
-                    <small id="sidebarRole">Student</small>
-                </div>
-            </div>
+    <img src="assets/CampusFlowLogo.png" alt="CampusFlow">
+
+    <div>
+        <h2>CampusFlow</h2>
+        <small>Management system</small>
+    </div>
+
+</div>
+
+
+            <div class="sidebar-profile"
+     onclick="navigate('profile')">
+
+    <div id="sidebarAvatar" class="avatar"></div>
+
+    <div>
+        <strong id="sidebarName"></strong>
+        <small id="sidebarRole"></small>
+    </div>
+
+</div>
 
             
 <nav id="sidebarNav">
@@ -202,22 +262,7 @@
     <div class="nav-label">MANAGEMENT</div>
 
     <div id="managementNav"></div>
-
-    <div class="nav-label">ACCOUNT</div>
-
-    <button
-        class="nav-item"
-        data-page="profile"
-        onclick="navigate('profile')">
-        <span>◉</span> My Profile
-    </button>
 </nav>
-
-
-            <div class="sidebar-bottom">
-                <div class="online-status"><span></span> Firebase mode active</div>
-                <button class="logout-btn" onclick="logout()">↪ Sign Out</button>
-            </div>
         </aside>
 
         <main class="main-content">
@@ -229,10 +274,30 @@
                 </div>
                 <div class="topbar-right">
                     <button class="notification-btn" onclick="openNotifications()">♧</button>
-                    <div class="topbar-user">
-                        <div class="avatar small-avatar" id="topAvatar">U</div>
-                        <span id="topName">User</span>
-                    </div>
+                    <div class="topbar-user profile-menu">
+
+    <div id="topAvatar" class="avatar small-avatar"></div>
+
+    <span id="topName"></span>
+
+    <div class="profile-dropdown">
+        <button onclick="navigate('profile')">
+            👤 My Profile
+        </button>
+
+        <button onclick="navigate('settings')">
+            ⚙ System Settings
+        </button>
+
+        <hr>
+
+        <button onclick="logout()">
+            🚪 Sign Out
+        </button>
+    </div>
+
+</div>
+
                 </div>
             </header>
 
