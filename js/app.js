@@ -506,6 +506,7 @@ $("registerForm").addEventListener("submit",async e => {
   const email = $("regEmail").value.trim().toLowerCase();
   const contactNumber = $("regContact").value.trim();
   const requested = $("regRole").value;
+  
 
 const yearLevel =
   requested === "Student"
@@ -520,6 +521,16 @@ const course =
 const password = $("regPassword").value;
   const confirm = $("confirmPassword").value;
   const message = $("registerMessage");
+
+const phoneRegex = /^(09\d{9}|\+639\d{9})$/;
+
+if (!phoneRegex.test(contactNumber)) {
+    return setMessage(
+        message,
+        "Please enter a valid mobile number (09XXXXXXXXX or +639XXXXXXXXX)."
+    );
+}
+
 
   if (password.length < 8) {
     return setMessage(
