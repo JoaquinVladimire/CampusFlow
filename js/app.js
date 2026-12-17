@@ -182,19 +182,17 @@ const fieldDefinitions = {
     ["status","Status","select",["Registered","Cancelled"]]
   ],
 
-  attendance: [
-  ["eventId","Event","event"],
-  ["studentId","Student","student"],
-  ["attendanceDate","Attendance Date","date"],
-  ["status","Status","select",
-    [
-      "Registered",
-      "Present",
-      "Absent",
-      "Late"
-    ]
-  ]
+ attendance: [
+  ["eventId", "Event", "event"],
+  ["studentId", "Student", "student"],
+  ["attendanceDate", "Attendance Date", "date"],
+  ["status", "Status", "select", [
+    "Present",
+    "Absent",
+    "Late"
+  ]]
 ]
+
 };
 
 const $now = () => {
@@ -368,37 +366,57 @@ if (name === "users") {
     }
 
   } else if (
-    name === "registrations" ||
-    name === "attendance"
-  ) {
+  name === "registrations" ||
+  name === "attendance"
+) {
 
-    if (isAdmin()) {
-      request = getDocs(root);
-    } else if (currentUser.role === "Student") {
-      request = getDocs(
-        query(
-          root,
-          where("studentId","==",currentUser.id)
-        )
-      );
-    } else {
-      request = getDocs(
-        query(
-          root,
-          where("organizationId","==",currentUser.organizationId)
-        )
-      );
-    }
+  if (isAdmin()) {
 
-  } else if (name === "notifications") {
+    request = getDocs(root);
+
+  } else if (currentUser.role === "Student") {
+
+    request = getDocs(
+      query(
+        root,
+        where("studentId", "==", currentUser.id)
+      )
+    );
+
+  } else if (isOfficer() || isAdviser()) {
+
+    request = getDocs(
+      query(
+        root,
+        where(
+          "organizationId",
+          "==",
+          currentUser.organizationId
+        )
+      )
+    );
+
+  } else {
 
     cache[name] = [];
 
     return [];
 
-} else {
-    request = getDocs(root);
   }
+
+} else if (name === "notifications") {
+
+  // Notifications are loaded separately
+  // through openNotifications().
+  cache.notifications = [];
+
+  return cache.notifications;
+
+} else {
+
+  request = getDocs(root);
+
+}
 
   const snap = await request;
 
@@ -414,10 +432,53 @@ if (name === "users") {
   return cache[name];
 }
 
-async function refreshData(names=COLLECTIONS) {
-  await Promise.all(
-    names.map(loadCollection)
+async function refreshData(names = COLLECTIONS) {
+
+  const results = await Promise.allSettled(
+    names.map(async name => {
+
+      try {
+        await loadCollection(name);
+
+        console.log(
+          "SUCCESS LOADING:",
+          name
+        );
+
+      } catch (error) {
+
+        console.error(
+          "FAILED COLLECTION:",
+          name
+        );
+
+        console.error(
+          "FIREBASE ERROR CODE:",
+          error.code
+        );
+
+        console.error(
+          "FIREBASE ERROR MESSAGE:",
+          error.message
+        );
+
+        throw error;
+      }
+
+    })
   );
+
+  const failed = results.filter(
+    result => result.status === "rejected"
+  );
+
+  if (failed.length > 0) {
+    console.warn(
+      "Some collections failed to load:",
+      failed.length
+    );
+  }
+
 }
 
 async function writeNotification(
@@ -882,13 +943,32 @@ console.log("PERMISSIONS:", permissions[currentUser.role]);
     );
 
     if (profileSnap.exists()) {
-        currentUser = {
-            id: currentUser.id,
-            ...profileSnap.data()
-        };
+
+    const previousRole = currentUser.role;
+
+    currentUser = {
+        id: currentUser.id,
+        ...profileSnap.data()
+    };
+
+    // UPDATE NAVIGATION WHEN ROLE CHANGES
+    if (previousRole !== currentUser.role) {
+
+        updateUserDisplay();
+
+        buildNavigation();
     }
 
-    await refreshData();
+    // CHECK NEW ROLE PERMISSIONS
+    if (
+        !(permissions[currentUser.role] || [])
+        .includes(page)
+    ) {
+        return navigate("dashboard");
+    }
+}
+
+await refreshData();
 
     if (page === "dashboard") {
         await renderDashboard();
@@ -928,6 +1008,14 @@ window.navigate = navigate;
 ===================================== */
 
 async function renderDashboard() {
+
+  const actualAttendance = () =>
+  actualAttendance().filter(
+    a =>
+      a.status === "Present" ||
+      a.status === "Late"
+  );
+
   const role = currentUser.role;
 
   console.log(
@@ -1211,30 +1299,31 @@ const pageCollections = {
   "event-review":"events"
 };
 
-function scopedRecords(page,collectionName) {
+function scopedRecords(page, collectionName) {
+
   let list = [...records(collectionName)];
 
-  console.log(
-  "ATTENDANCE LIST BEFORE:",
-  list
-);
-
-console.log(
-  "CURRENT ORG:",
-  currentUser.organizationId
-);
+  // =====================================
+  // MY ORGANIZATION
+  // =====================================
   if (page === "my-organization") {
     list = list.filter(
       r => r.id === currentUser.organizationId
     );
   }
 
+  // =====================================
+  // ASSIGNED ORGANIZATION
+  // =====================================
   if (page === "assigned-organization") {
     list = list.filter(
-        r => r.id === currentUser.organizationId
+      r => r.id === currentUser.organizationId
     );
-}
+  }
 
+  // =====================================
+  // STUDENT PERSONAL RECORDS
+  // =====================================
   if (
     page === "my-registrations" ||
     page === "attendance-history"
@@ -1244,101 +1333,103 @@ console.log(
     );
   }
 
+  // =====================================
+  // ORGANIZATION OFFICER FILTERING
+  // =====================================
   if (isOfficer()) {
 
-  if (
-    collectionName === "events" ||
-    collectionName === "reservations"
-  ) {
-    list = list.filter(
-      r => r.organizationId === currentUser.organizationId
-    );
+    if (
+      collectionName === "events" ||
+      collectionName === "reservations" ||
+      collectionName === "registrations" ||
+      collectionName === "attendance"
+    ) {
+
+      list = list.filter(
+        r =>
+          r.organizationId ===
+          currentUser.organizationId
+      );
+
+    }
   }
 
-  if (
-    collectionName === "registrations" ||
-    collectionName === "attendance"
-  ) {
-    list = list.filter(r =>
-      records("events").some(e =>
-        e.id === r.eventId &&
-        e.organizationId === currentUser.organizationId
-      )
-    );
-  }
-}
+  // =====================================
+  // ORGANIZATION ADVISER FILTERING
+  // =====================================
+  if (isAdviser()) {
 
-if (isAdviser()) {
+    if (
+      collectionName === "events" ||
+      collectionName === "registrations" ||
+      collectionName === "attendance"
+    ) {
 
-  if (
-    collectionName === "attendance"
-  ) {
+      list = list.filter(
+        r =>
+          r.organizationId ===
+          currentUser.organizationId
+      );
 
-    console.table(records("attendance"));
-
-    list = [...records("attendance")];
-
+    }
   }
 
-}
+  // =====================================
+  // STUDENT BROWSE EVENTS
+  // =====================================
+  if (page === "browse-events") {
 
-if (isOfficer()) {
-
-  if (
-    collectionName === "events" ||
-    collectionName === "reservations"
-  ) {
-    list = list.filter(
-      r => r.organizationId === currentUser.organizationId
-    );
-  }
-
-  if (
-    collectionName === "registrations" ||
-    collectionName === "attendance"
-  ) {
-    list = list.filter(r =>
-      records("events").some(e =>
-        e.id === r.eventId &&
-        e.organizationId === currentUser.organizationId
-      )
-    );
-  }
-
-}
-
-if (isAdviser()) {
-
-  if (
-    collectionName === "attendance"
-  ) {
+    const today = $now();
 
     list = list.filter(
-      r =>
-        String(r.organizationId).trim() ===
-        String(currentUser.organizationId).trim()
+      event =>
+        event.status === "Approved" &&
+        event.eventDate &&
+        event.eventDate >= today
     );
-
-    console.table(list);
 
   }
 
-}
-
- if (page === "browse-events") {
-  const today = $now();
-
-  list = list.filter(r =>
-    r.status === "Approved" &&
-    (!r.eventDate || r.eventDate >= today)
-  );
-}
-
+  // =====================================
+  // ADVISER EVENT REVIEW
+  // =====================================
   if (page === "event-review") {
-  list = list.filter(
-    r => r.organizationId === currentUser.organizationId
-  );
-}
+
+    list = list.filter(
+      event =>
+        event.organizationId ===
+        currentUser.organizationId
+    );
+
+  }
+
+  // =====================================
+  // REGISTRATIONS
+  // SHOW REGISTERED AND CANCELLED
+  // =====================================
+  if (collectionName === "registrations") {
+
+    list = list.filter(
+      registration =>
+        registration.status === "Registered" ||
+        registration.status === "Cancelled"
+    );
+
+  }
+
+  // =====================================
+  // ATTENDANCE
+  // SHOW ACTUAL ATTENDANCE ONLY
+  // =====================================
+  if (collectionName === "attendance") {
+
+    list = list.filter(
+      attendance =>
+        attendance.status === "Present" ||
+        attendance.status === "Late"
+    );
+
+  }
 
   return list;
 }
@@ -1565,9 +1656,11 @@ function renderCells(name,r) {
   `).join("");
 }
 
-function renderActions(page,name,r) {
+function renderActions(page, name, r) {
 
-  // Students cannot edit or delete attendance.
+  // =====================================
+  // STUDENT ATTENDANCE HISTORY
+  // =====================================
   if (
     page === "attendance-history" ||
     (name === "attendance" && currentUser.role === "Student")
@@ -1575,66 +1668,110 @@ function renderActions(page,name,r) {
     return "View only";
   }
 
+  // =====================================
+  // STUDENT BROWSE EVENTS
+  // =====================================
   if (page === "browse-events") {
 
-    if (
-    currentUser.organizationId &&
-    r.organizationId !== currentUser.organizationId
-  ) {
-    return "Not Eligible";
-  }
-
-    const registered = records("registrations").find(x =>
-      x.eventId === r.id &&
-      x.studentId === currentUser.id
-    );
-
-    return registered
-      ? statusBadge(registered.status || "Registered")
-      : `
-        <button class="action-btn"
-          onclick="registerForEvent('${r.id}')">
-          Register
-        </button>
+    // STUDENT HAS NO ORGANIZATION
+    if (!currentUser.organizationId) {
+      return `
+        <span style="
+          color: #dc2626;
+          font-size: 12px;
+          font-weight: 600;
+        ">
+          Not registered to any organization
+        </span>
       `;
+    }
+
+    // EVENT BELONGS TO ANOTHER ORGANIZATION
+    if (
+      r.organizationId !== currentUser.organizationId
+    ) {
+      return "Not Eligible";
+    }
+
+    // CHECK ACTIVE REGISTRATION
+    // CHECK ACTIVE REGISTRATION
+const registered = records("registrations").find(
+  x =>
+    x.eventId === r.id &&
+    x.studentId === currentUser.id &&
+    x.status === "Registered"
+);
+
+if (registered) {
+  return statusBadge("Registered");
+}
+
+return `
+  <button class="action-btn"
+    onclick="registerForEvent('${r.id}')">
+    Register
+  </button>
+`;
   }
 
+  // =====================================
+  // STUDENT MY REGISTRATIONS
+  // =====================================
   if (page === "my-registrations") {
+
+  if (r.studentId !== currentUser.id) {
+    return "View only";
+  }
+
+  if (r.status === "Cancelled") {
+    return statusBadge("Cancelled");
+  }
+
+  if (r.status === "Registered") {
     return `
       <button class="action-btn delete"
         onclick="cancelRegistration('${r.id}')">
-        Cancel
+        Cancel Registration
       </button>
     `;
   }
 
-  if (page === "event-review") {
-
-  if (r.status === "Pending") {
-    return `
-      <button class="action-btn"
-        onclick="changeStatus('events','${r.id}','Approved')">
-        Approve
-      </button>
-
-      <button class="action-btn delete"
-        onclick="changeStatus('events','${r.id}','Rejected')">
-        Reject
-      </button>
-    `;
-  }
-
-  return `
-    <span class="status ${
-      r.status === "Approved"
-        ? "status-active"
-        : "status-rejected"
-    }">
-      ${r.status}
-    </span>
-  `;
+  return "View only";
 }
 
+  // =====================================
+  // ADVISER EVENT REVIEW
+  // =====================================
+  if (page === "event-review") {
+
+    if (r.status === "Pending") {
+      return `
+        <button class="action-btn"
+          onclick="changeStatus('events','${r.id}','Approved')">
+          Approve
+        </button>
+
+        <button class="action-btn delete"
+          onclick="changeStatus('events','${r.id}','Rejected')">
+          Reject
+        </button>
+      `;
+    }
+
+    return `
+      <span class="status ${
+        r.status === "Approved"
+          ? "status-active"
+          : "status-rejected"
+      }">
+        ${escapeHTML(r.status)}
+      </span>
+    `;
+  }
+
+  // =====================================
+  // ADMIN USER ROLE APPROVAL
+  // =====================================
   if (
     name === "users" &&
     r.requestedRole &&
@@ -1654,11 +1791,14 @@ function renderActions(page,name,r) {
 
       <button class="action-btn"
         onclick="editRecord('users','${r.id}')">
-        Assign Org
+        Edit User
       </button>
     `;
   }
 
+  // =====================================
+  // ADMIN RESERVATION APPROVAL
+  // =====================================
   if (
     name === "reservations" &&
     isAdmin() &&
@@ -1677,6 +1817,9 @@ function renderActions(page,name,r) {
     `;
   }
 
+  // =====================================
+  // OFFICER EVENT PERMISSION
+  // =====================================
   if (
     name === "events" &&
     isOfficer() &&
@@ -1685,33 +1828,46 @@ function renderActions(page,name,r) {
     return "View only";
   }
 
+  // =====================================
+  // ORGANIZATION VIEW ONLY
+  // =====================================
   if (
-    ["my-organization","assigned-organization"].includes(page)
+    ["my-organization", "assigned-organization"].includes(page)
   ) {
     return "View only";
   }
 
+  // =====================================
+  // USER MANAGEMENT PERMISSION
+  // =====================================
   if (name === "users" && !isAdmin()) {
     return "View only";
   }
 
+  // =====================================
+  // ATTENDANCE MANAGEMENT
+  // =====================================
   if (name === "attendance") {
 
-  if (isAdviser()) {
-    return "View only";
+    // ADVISER CAN ONLY VIEW
+    if (isAdviser()) {
+      return "View only";
+    }
+
+    // OFFICER AND ADMIN CAN EDIT STATUS
+    if (isOfficer() || isAdmin()) {
+      return `
+        <button class="action-btn"
+          onclick="editRecord('attendance','${r.id}')">
+          Edit Status
+        </button>
+      `;
+    }
   }
 
-  if (isOfficer() || isAdmin()) {
-    return `
-      <button class="action-btn"
-        onclick="editRecord('attendance','${r.id}')">
-        Edit Status
-      </button>
-    `;
-  }
-
-}
-
+  // =====================================
+  // DEFAULT EDIT AND DELETE
+  // =====================================
   return `
     <button class="action-btn"
       onclick="editRecord('${name}','${r.id}')">
@@ -1915,12 +2071,18 @@ window.openRecordModal = (name,record=null) => {
         html += `
           <select
   name="${key}"
-  required
+  ${name === "users" && key === "organizationId"
+    ? ""
+    : "required"}
   ${name === "attendance" && key === "eventId"
     ? 'onchange="updateAttendanceEventDate(this.value)"'
     : ""}
 >
-  <option value="">Select ${label}</option>
+  <option value="">
+    ${name === "users" && key === "organizationId"
+      ? "No Organization"
+      : `Select ${label}`}
+  </option>
   ${selectOptions(type,value)}
 </select>
         `;
@@ -2131,26 +2293,85 @@ if (name === "attendance") {
 }
 
     if (name === "users") {
-      const existing = getById("users",editingId);
 
-      if (!existing) {
-        throw new Error("User record not found.");
-      }
+  if (!isAdmin()) {
+    throw new Error(
+      "Only administrators can edit users."
+    );
+  }
 
-      delete payload.email;
-      delete payload.role;
-      delete payload.requestedRole;
+  const existing = getById(
+    "users",
+    editingId
+  );
 
-      await updateDoc(
-        doc(db,"users",editingId),
-        {
-          ...payload,
-          updatedAt:serverTimestamp()
-        }
-      );
-      await refreshData(["users"]);
+  if (!existing) {
+    throw new Error(
+      "User record not found."
+    );
+  }
 
-    } else {
+  // VALIDATE ROLE
+  const allowedRoles = [
+    "Student",
+    "Organization Officer",
+    "Organization Adviser",
+    "Administrator"
+  ];
+
+  if (!allowedRoles.includes(payload.role)) {
+    throw new Error("Invalid user role.");
+  }
+
+  // PREVENT ADMIN FROM REMOVING OWN ADMIN ROLE
+  if (
+    editingId === currentUser.id &&
+    payload.role !== "Administrator"
+  ) {
+    throw new Error(
+      "You cannot change your own administrator role."
+    );
+  }
+
+  // ORGANIZATION IS OPTIONAL
+  payload.organizationId =
+    payload.organizationId || "";
+
+  // VALIDATE SELECTED ORGANIZATION
+  if (
+    payload.organizationId &&
+    !getById(
+      "organizations",
+      payload.organizationId
+    )
+  ) {
+    throw new Error(
+      "Selected organization does not exist."
+    );
+  }
+
+  // EMAIL IS NOT EDITABLE HERE
+  delete payload.email;
+
+  // CLEAR PENDING ROLE REQUEST
+  // WHEN ADMIN CHANGES THE ROLE
+  if (payload.role !== existing.role) {
+    payload.requestedRole = null;
+  }
+
+  // SAVE UPDATED USER INFORMATION
+  await updateDoc(
+    doc(db, "users", editingId),
+    {
+      ...payload,
+      updatedAt: serverTimestamp()
+    }
+  );
+
+  // REFRESH USERS DATA
+  await refreshData(["users"]);
+
+} else {
 
       if (name === "events") {
         if (isOfficer()) {
@@ -2431,109 +2652,131 @@ window.registerForEvent = async eventId => {
     return showToast("Only students can register.");
   }
 
-const event = getById("events", eventId);
-console.log("USER ORG:", currentUser.organizationId);
-console.log("EVENT ORG:", event.organizationId);
-console.log("EVENT:", event);
-console.log("EVENT ID:", eventId);
+  if (!currentUser.organizationId) {
+    return showToast(
+      "You must belong to an organization before registering."
+    );
+  }
 
-if (!event) {
+  const event = getById("events", eventId);
 
-  console.error(
-    "Event not found:",
-    eventId
-  );
+  if (!event) {
+    return showToast("Event not found.");
+  }
 
-  return showToast(
-    "Event not found."
-  );
-}
-
-  if (
-  currentUser.organizationId &&
-  event.organizationId !== currentUser.organizationId
-) {
-  return showToast(
-    "You can only register for events of your own organization."
-  );
-}
-
+  if (event.organizationId !== currentUser.organizationId) {
+    return showToast(
+      "You can only register for your organization's events."
+    );
+  }
 
   if (
-    !event ||
     event.status !== "Approved" ||
     !event.eventDate ||
     event.eventDate < $now()
   ) {
-    return showToast("This event is not available for registration.");
+    return showToast("Event registration is unavailable.");
   }
 
-  const registrationId = `${eventId}_${currentUser.id}`;
-  const attendanceId = `${eventId}_${currentUser.id}`;
+  const recordId = `${eventId}_${currentUser.id}`;
 
-  const batch = writeBatch(db);
+  const existingRegistration = records("registrations")
+    .find(r => r.id === recordId);
 
-batch.set(
-  doc(db, "attendance", attendanceId),
-  {
-    eventId,
-    studentId: currentUser.id,
-    organizationId: event.organizationId,
-    attendanceDate: event.eventDate,
-    status: "Registered",
-    registrationTime: Date.now(),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
+  const existingAttendance = records("attendance")
+    .find(a => a.id === recordId);
+
+  if (existingRegistration?.status === "Registered") {
+    return showToast("You are already registered.");
   }
-);
 
-batch.set(
-  doc(db, "registrations", registrationId),
-  {
-    eventId,
-    studentId: currentUser.id,
-    organizationId: event.organizationId,
-    registrationDate: $now(),
-    status: "Registered",
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
+  if (
+    existingRegistration &&
+    existingRegistration.status !== "Cancelled"
+  ) {
+    return showToast("Invalid registration status.");
   }
-);
+
+  if (existingAttendance) {
+    return showToast(
+      "An attendance record already exists. Contact your officer."
+    );
+  }
+
+  const confirmed = confirm(
+    `Are you sure you want to register for "${event.title}"?`
+  );
+
+  if (!confirmed) return;
 
   try {
 
+    const registrationRef = doc(
+      db,
+      "registrations",
+      recordId
+    );
+
+    const attendanceRef = doc(
+      db,
+      "attendance",
+      recordId
+    );
+
+    const batch = writeBatch(db);
+
+    if (existingRegistration?.status === "Cancelled") {
+
+      batch.update(registrationRef, {
+        status: "Registered",
+        registrationDate: $now(),
+        updatedAt: serverTimestamp()
+      });
+
+    } else {
+
+      batch.set(registrationRef, {
+        eventId,
+        studentId: currentUser.id,
+        organizationId: event.organizationId,
+        registrationDate: $now(),
+        status: "Registered",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+    }
+
+    batch.set(attendanceRef, {
+  eventId,
+  studentId: currentUser.id,
+  organizationId: event.organizationId,
+  attendanceDate: event.eventDate,
+  status: "Present",
+  createdAt: serverTimestamp(),
+  updatedAt: serverTimestamp()
+});
+
     await batch.commit();
 
-    showToast(
-      "Successfully registered and attendance recorded."
-    );
+    showToast("Successfully registered.");
 
     await navigate(currentPage);
 
   } catch (error) {
 
-  console.error(
-    "REGISTRATION ERROR"
-  );
+    console.error("REGISTRATION ERROR:", {
+      code: error.code,
+      message: error.message,
+      eventId,
+      recordId
+    });
 
-  console.error(
-    "CODE:",
-    error.code
-  );
+    showToast(
+      error.message || "Registration failed."
+    );
 
-  console.error(
-    "MESSAGE:",
-    error.message
-  );
-
-  console.error(error);
-
-  showToast(
-    error.message ||
-    error.code ||
-    "Registration failed."
-  );
-}
+  }
 
 };
 
@@ -2541,66 +2784,77 @@ batch.set(
 
 window.cancelRegistration = async id => {
 
-  const item =
-  getById("registrations", id);
+  const registration = getById("registrations", id);
 
-const registeredAt =
-  item.createdAt?.toDate?.();
-
-if (registeredAt) {
-
-  const minutes =
-    (Date.now() -
-      registeredAt.getTime())
-    / 60000;
-
-  if (minutes > 5) {
-
-    return showToast(
-      "Registration can no longer be cancelled."
-    );
-
+  if (!registration) {
+    return showToast("Registration not found.");
   }
-}
 
-  if (item.studentId !== currentUser.id) {
+  if (
+    currentUser?.role !== "Student" ||
+    registration.studentId !== currentUser.id
+  ) {
     return showToast("Access denied.");
   }
 
+  if (registration.status !== "Registered") {
+    return showToast(
+      "This registration cannot be cancelled."
+    );
+  }
+
+  const confirmed = confirm(
+    "Are you sure you want to cancel your registration?"
+  );
+
+  if (!confirmed) return;
+
   try {
 
-    await updateDoc(
-      doc(db,"registrations",id),
-      {
-        status:"Cancelled",
-        updatedAt:serverTimestamp()
-      }
+    const registrationRef = doc(
+      db, "registrations", id
     );
 
-    await updateDoc(
-      doc(
-        db,
-        "attendance",
-        `${item.eventId}_${item.studentId}`
-      ),
-      {
-        status:"Cancelled",
-        updatedAt:serverTimestamp()
-      }
+    const attendanceId =
+      `${registration.eventId}_${registration.studentId}`;
+
+    const attendanceRef = doc(
+      db, "attendance", attendanceId
     );
 
-    showToast("Registration cancelled.");
+    const attendanceSnap = await getDoc(attendanceRef);
+
+    const batch = writeBatch(db);
+
+    // REGISTRATION BECOMES CANCELLED
+    batch.update(registrationRef, {
+  status: "Cancelled",
+  updatedAt: serverTimestamp()
+});
+
+    // REMOVE ATTENDANCE RECORD
+    if (attendanceSnap.exists()) {
+      batch.delete(attendanceRef);
+    }
+
+    await batch.commit();
+
+    showToast(
+      "Registration cancelled successfully."
+    );
 
     await navigate(currentPage);
 
-  } catch(error) {
+  } catch (error) {
 
-    console.error(error);
+    console.error("CANCELLATION ERROR:", error);
 
     showToast(
-      "Unable to cancel registration."
+      error.message || "Cancellation failed."
     );
+
   }
+
 };
 
 /* =====================================
@@ -3057,9 +3311,9 @@ window.exportReport = () => {
         r.status === "Registered"
       ).length,
 
-      records("attendance").filter(a =>
-        a.eventId === e.id
-      ).length
+      actualAttendance().filter(a =>
+  a.eventId === e.id
+).length
     ])
   ];
 
