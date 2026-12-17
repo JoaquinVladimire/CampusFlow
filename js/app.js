@@ -185,9 +185,10 @@ const fieldDefinitions = {
  attendance: [
   ["eventId", "Event", "event"],
   ["studentId", "Student", "student"],
-  ["attendanceDate", "Attendance Date", "date"],
-  ["status", "Status", "select", [
-    "Present",
+    ["attendanceDate", "Attendance Date", "date"],
+    ["status", "Status", "select", [
+      "Awaiting Attendance",
+      "Present",
     "Absent",
     "Late"
   ]]
@@ -1007,14 +1008,13 @@ window.navigate = navigate;
    DASHBOARD
 ===================================== */
 
-async function renderDashboard() {
-
-  const actualAttendance = () =>
-  actualAttendance().filter(
-    a =>
-      a.status === "Present" ||
-      a.status === "Late"
+function actualAttendance() {
+  return records("attendance").filter(a =>
+    a.status === "Present" || a.status === "Late"
   );
+}
+
+async function renderDashboard() {
 
   const role = currentUser.role;
 
@@ -1417,19 +1417,7 @@ function scopedRecords(page, collectionName) {
 
   }
 
-  // =====================================
-  // ATTENDANCE
-  // SHOW ACTUAL ATTENDANCE ONLY
-  // =====================================
-  if (collectionName === "attendance") {
-
-    list = list.filter(
-      attendance =>
-        attendance.status === "Present" ||
-        attendance.status === "Late"
-    );
-
-  }
+  // Show Awaiting Attendance, Present, Absent, and Late for all permitted roles.
 
   return list;
 }
@@ -1502,7 +1490,9 @@ function renderManagementPage(page) {
           "attendance-history",
           "event-review"
         ].includes(page) ||
-        collectionName === "users"
+        collectionName === "users" ||
+        (collectionName === "attendance" && isAdviser()) ||
+        collectionName === "registrations"
           ? ""
           : `
             <button class="add-btn"
@@ -1513,6 +1503,15 @@ function renderManagementPage(page) {
       }
     </div>
 
+      ${page === "attendance-history" ? `
+        <div class="content-card" role="note" style="margin-bottom:16px;border-left:4px solid var(--warning)">
+          <strong>Attendance Reminder</strong>
+          <p style="margin-top:7px;color:var(--muted)">
+            If you attended an event but your status still shows <strong>Awaiting Attendance</strong>,
+            please ask your Organization Officer to mark your attendance as <strong>Present</strong>.
+          </p>
+        </div>
+      ` : ""}
     <div class="content-card">
       <div class="table-tools">
 
@@ -1531,7 +1530,7 @@ function renderManagementPage(page) {
           ${
             [
               "Active","Available","Pending","Approved",
-              "Rejected","Present","Absent","Registered",
+              "Rejected","Awaiting Attendance","Present","Absent","Registered",
               "Cancelled","Inactive"
             ].map(x => `<option>${x}</option>`).join("")
           }
@@ -1976,15 +1975,28 @@ window.openRecordModal = (name,record=null) => {
 
   if (
     ["registrations","attendance"].includes(name) &&
-    !isAdmin() &&
-    !isOfficer() &&
-    !isAdviser()
+    !isAdmin() && !isOfficer()
   ) {
     return showToast("Access denied.");
   }
 
   activeCollection = name;
   editingId = record?.id || null;
+  if (name === "attendance" && record) {
+    if (!(isAdmin() || (isOfficer() && record.organizationId === currentUser.organizationId))) {
+      return showToast("Access denied.");
+    }
+    $("modalTitle").textContent = "Edit Attendance Status";
+    $("modalBody").innerHTML = `<form id="recordForm">
+      <div class="form-group"><label>Status</label><select name="status" required>
+      ${["Awaiting Attendance","Present","Absent","Late"].map(x=>`<option ${record.status===x?"selected":""}>${x}</option>`).join("")}
+      </select></div>
+      <div class="modal-actions"><button type="button" class="secondary-btn" onclick="closeModal()">Cancel</button>
+      <button type="submit" class="primary-btn">Save Changes</button></div></form>`;
+    $("modalOverlay").classList.remove("hidden");
+    $("recordForm").addEventListener("submit",saveRecord);
+    return;
+  }
 
   const defs = fieldDefinitions[name] || [];
 
@@ -2173,6 +2185,22 @@ async function saveRecord(e) {
   );
 
   try {
+    if (activeCollection === "attendance" && editingId) {
+      const old = getById("attendance", editingId);
+      if (!old || !(isAdmin() || (isOfficer() && old.organizationId === currentUser.organizationId))) {
+        throw new Error("Access denied.");
+      }
+      if (!["Awaiting Attendance","Present","Absent","Late"].includes(payload.status)) {
+        throw new Error("Invalid attendance status.");
+      }
+      await updateDoc(doc(db,"attendance",editingId), {
+        status:payload.status,updatedAt:serverTimestamp()
+      });
+      closeModal();
+      showToast("Attendance status updated.");
+      await navigate(currentPage);
+      return;
+    }
     if (payload.capacity !== undefined) {
       payload.capacity = Number(payload.capacity);
     }
@@ -2194,7 +2222,7 @@ async function saveRecord(e) {
     // STUDENT ATTENDANCE PERMISSION
 if (
   name === "attendance" &&
-  !(isAdmin() || isOfficer() || isAdviser())
+  !(isAdmin() || isOfficer())
 ) {
   throw new Error(
     "Students may only view attendance records."
@@ -2752,7 +2780,7 @@ window.registerForEvent = async eventId => {
   studentId: currentUser.id,
   organizationId: event.organizationId,
   attendanceDate: event.eventDate,
-  status: "Present",
+  status: "Awaiting Attendance",
   createdAt: serverTimestamp(),
   updatedAt: serverTimestamp()
 });
@@ -2934,44 +2962,18 @@ window.changeStatus = async (name,id,status) => {
 /* RESERVATION CONFLICT CHECK */
 
 async function approveReservationWithoutConflict(id,item) {
-  const target = doc(db,"reservations",id);
-
-  const q = query(
-    collection(db,"reservations"),
-    where("roomId","==",item.roomId),
-    where("reservationDate","==",item.reservationDate),
-    where("status","==","Approved")
-  );
-
-  await runTransaction(db,async tx => {
-    const snap = await tx.get(q);
-
-    const conflict = snap.docs.some(d => {
-      if (d.id === id) return false;
-
-      const other = d.data();
-
-      return (
-        item.startTime < other.endTime &&
-        item.endTime > other.startTime
-      );
-    });
-
-    if (conflict) {
-      throw new Error(
-        "This room is already reserved during the selected time."
-      );
-    }
-
-    tx.update(
-      target,
-      {
-        status:"Approved",
-        reviewedBy:currentUser.id,
-        reviewedAt:serverTimestamp(),
-        updatedAt:serverTimestamp()
-      }
-    );
+  const snap = await getDocs(query(
+    collection(db,"reservations"), where("roomId","==",item.roomId)
+  ));
+  const conflict = snap.docs.some(d => {
+    if (d.id === id) return false;
+    const other = d.data();
+    return other.status === "Approved" && other.reservationDate === item.reservationDate &&
+      item.startTime < other.endTime && item.endTime > other.startTime;
+  });
+  if (conflict) throw new Error("This room is already reserved during the selected time.");
+  await updateDoc(doc(db,"reservations",id), {
+    status:"Approved",reviewedBy:currentUser.id,reviewedAt:serverTimestamp(),updatedAt:serverTimestamp()
   });
 }
 
