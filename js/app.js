@@ -41,8 +41,8 @@ const COLLECTIONS = [
 
 const permissions = {
   Administrator: ["dashboard","users","organizations","rooms","events","reservations","registrations","attendance","reports","settings","profile"],
-  "Organization Officer": ["dashboard","my-organization","events","reservations","registrations","attendance","profile"],
-  "Organization Adviser": ["dashboard","assigned-organization","event-review","attendance","reports","profile"],
+  "Organization Officer": ["dashboard","my-organization","events","reservations","registrations","attendance","settings","profile"],
+  "Organization Adviser": ["dashboard","assigned-organization","event-review","attendance","reports","settings","profile"],
   Student: ["dashboard","browse-events","my-registrations","attendance-history","profile"]
 };
 
@@ -109,12 +109,23 @@ let authReady = false;
 
 const fieldDefinitions = {
   users: [
-    ["fullName","Full Name","text"],
-    ["email","Email Address","email"],
-    ["contactNumber","Contact Number","text"],
-    ["organizationId","Organization","organization"],
-    ["status","Status","select",["Active","Inactive","Rejected"]]
-  ],
+  ["fullName","Full Name","text"],
+  ["email","Email Address","email"],
+  ["contactNumber","Contact Number","text"],
+  ["organizationId","Organization","organization"],
+  ["role","Role","select",[
+      "Student",
+      "Organization Officer",
+      "Organization Adviser",
+      "Administrator"
+  ]],
+  ["status","Status","select",[
+      "Active",
+      "Inactive",
+      "Rejected"
+  ]]
+],
+
 
   organizations: [
     ["organizationName","Organization Name","text"],
@@ -172,11 +183,18 @@ const fieldDefinitions = {
   ],
 
   attendance: [
-    ["eventId","Event","event"],
-    ["studentId","Student","student"],
-    ["attendanceDate","Attendance Date","date"],
-    ["status","Status","select",["Present","Absent","Late"]]
+  ["eventId","Event","event"],
+  ["studentId","Student","student"],
+  ["attendanceDate","Attendance Date","date"],
+  ["status","Status","select",
+    [
+      "Registered",
+      "Present",
+      "Absent",
+      "Late"
+    ]
   ]
+]
 };
 
 const $now = () => {
@@ -388,6 +406,10 @@ if (name === "users") {
     id:item.id,
     ...item.data()
   }));
+  console.log(
+  "ATTENDANCE LOADED:",
+  cache.attendance
+);
 
   return cache[name];
 }
@@ -495,172 +517,168 @@ $("regRole").addEventListener("change", function () {
 
     $("yearLevelField").style.display =
         isStudent ? "block" : "none";
+
+    $("regCourse").required = isStudent;
+    $("regYearLevel").required = isStudent;
 });
 
 $("regRole").dispatchEvent(new Event("change"));
 
-$("registerForm").addEventListener("submit",async e => {
-  e.preventDefault();
+$("registerForm").addEventListener("submit", async e => {
+    e.preventDefault();
 
-  const fullName = $("regName").value.trim();
-  const email = $("regEmail").value.trim().toLowerCase();
-  const contactNumber = $("regContact").value.trim();
-  const requested = $("regRole").value;
-  
+    const fullName = $("regName").value.trim();
+    const email = $("regEmail").value.trim().toLowerCase();
+    const contactNumber = $("regContact").value.trim();
+    const requested = $("regRole").value;
 
-const yearLevel =
-  requested === "Student"
-    ? $("regYearLevel").value
-    : "";
+    const yearLevel =
+        requested === "Student"
+            ? $("regYearLevel").value
+            : "";
 
-const course =
-  requested === "Student"
-    ? $("regCourse").value
-    : "";
+    const course =
+        requested === "Student"
+            ? $("regCourse").value
+            : "";
 
-const password = $("regPassword").value;
-  const confirm = $("confirmPassword").value;
-  const message = $("registerMessage");
+    const password = $("regPassword").value;
+    const confirm = $("confirmPassword").value;
+    const message = $("registerMessage");
 
-const phoneRegex = /^(09\d{9}|\+639\d{9})$/;
+    const phoneRegex = /^(09\d{9}|\+639\d{9})$/;
 
-if (!phoneRegex.test(contactNumber)) {
-    return setMessage(
-        message,
-        "Please enter a valid mobile number (09XXXXXXXXX or +639XXXXXXXXX)."
-    );
-}
-
-
-  if (password.length < 8) {
-    return setMessage(
-      message,
-      "Password must contain at least 8 characters."
-    );
-  }
-
-  if (password !== confirm) {
-    return setMessage(
-      message,
-      "Passwords do not match."
-    );
-  }
-
-  if (![
-    "Student",
-    "Organization Officer",
-    "Organization Adviser"
-  ].includes(requested)) {
-    return setMessage(
-      message,
-      "Invalid requested role."
-    );
-  }
-
-  if (requested === "Student") {
-
-    if (!course) {
+    if (!phoneRegex.test(contactNumber)) {
         return setMessage(
             message,
-            "Please select a course."
+            "Please enter a valid mobile number (09XXXXXXXXX or +639XXXXXXXXX)."
         );
     }
 
-    if (!yearLevel) {
+    if (password.length < 8) {
         return setMessage(
             message,
-            "Please select a year level."
+            "Password must contain at least 8 characters."
         );
     }
-}
 
-try {
-    isRegistering = true;
-    const credential =
-    await createUserWithEmailAndPassword(
-      auth,
-      email,
-      password
-    );
+    if (password !== confirm) {
+        return setMessage(
+            message,
+            "Passwords do not match."
+        );
+    }
 
-    console.log(
-      "AUTH CREATED:",
-      credential.user.uid
-    );
+    if (
+        ![
+            "Student",
+            "Organization Officer",
+            "Organization Adviser"
+        ].includes(requested)
+    ) {
+        return setMessage(
+            message,
+            "Invalid requested role."
+        );
+    }
+
+    if (requested === "Student") {
+
+        if (!course) {
+            return setMessage(
+                message,
+                "Please select a course."
+            );
+        }
+
+        if (!yearLevel) {
+            return setMessage(
+                message,
+                "Please select a year level."
+            );
+        }
+    }
 
     const privilegedRequest =
-    requested !== "Student";
+        requested !== "Student";
 
-    console.log(
-      "BEFORE SETDOC"
-    );
+    try {
 
-    await setDoc(
-  doc(
-    db,
-    "users",
-    credential.user.uid
-  ),
-  {
-      uid: credential.user.uid,
-      fullName,
-      email,
-      contactNumber,
-      course,
-      yearLevel,
+        isRegistering = true;
 
-    role: "Student",
+        const credential =
+            await createUserWithEmailAndPassword(
+                auth,
+                email,
+                password
+            );
 
-    ...(privilegedRequest
-      ? { requestedRole: requested }
-      : {}),
+        await setDoc(
+            doc(
+                db,
+                "users",
+                credential.user.uid
+            ),
+            {
+                uid: credential.user.uid,
+                fullName,
+                email,
+                contactNumber,
+                course,
+                yearLevel,
+                role: "Student",
 
-    status:
-      privilegedRequest
-        ? "Pending"
-        : "Active",
+                ...(privilegedRequest
+                    ? { requestedRole: requested }
+                    : {}),
 
-    organizationId: "",
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
-      }
-    );
+                status:
+                    privilegedRequest
+                        ? "Pending"
+                        : "Active",
 
-    console.log(
-      "AFTER SETDOC"
-    );
+                organizationId: "",
 
-    $("registerForm").reset();
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            }
+        );
 
-    await signOut(auth);
+        $("registerForm").reset();
 
-    window.showAuth("login");
+        await signOut(auth);
 
-    setMessage(
-      $("loginMessage"),
-      privilegedRequest
-        ? "Account created. Your role request is awaiting administrator approval."
-        : "Account created successfully. You may now sign in.",
-      "success"
-    );
+        window.showAuth("login");
 
-} catch (error) {
+        setMessage(
+            $("loginMessage"),
+            privilegedRequest
+                ? "Account created. Your role request is awaiting administrator approval."
+                : "Account created successfully. You may now sign in.",
+            "success"
+        );
 
-    console.error(
-      "REGISTER ERROR:",
-      error.code,
-      error.message
-    );
+    } catch (error) {
 
-    alert(
-      (error.code || "NO_CODE")
-      + "\n" +
-      error.message
-    );
+        console.error(
+            "REGISTER ERROR:",
+            error.code,
+            error.message
+        );
 
-}
-}
-);
+        alert(
+            (error.code || "NO_CODE") +
+            "\n" +
+            error.message
+        );
+
+    } finally {
+
+        isRegistering = false;
+
+    }
+
+});
 
 /* FORGOT PASSWORD */
 
@@ -832,6 +850,9 @@ function buildNavigation() {
 }
 
 async function navigate(page) {
+  console.log("ROLE:", currentUser.role);
+console.log("PAGE:", page);
+console.log("PERMISSIONS:", permissions[currentUser.role]);
   if (
     !currentUser ||
     !(permissions[currentUser.role] || []).includes(page)
@@ -855,21 +876,33 @@ async function navigate(page) {
   $("sidebar").classList.remove("open");
 
   try {
+
+    const profileSnap = await getDoc(
+        doc(db, "users", currentUser.id)
+    );
+
+    if (profileSnap.exists()) {
+        currentUser = {
+            id: currentUser.id,
+            ...profileSnap.data()
+        };
+    }
+
     await refreshData();
 
     if (page === "dashboard") {
-      await renderDashboard();
+        await renderDashboard();
     } else if (page === "profile") {
-      await renderProfile();
+        await renderProfile();
     } else if (page === "reports") {
-      renderReports();
+        renderReports();
     } else if (page === "settings") {
-      renderSettings();
+        renderSettings();
     } else {
-      renderManagementPage(page);
+        renderManagementPage(page);
     }
 
-  } catch (error) {
+} catch (error) {
 
   console.error("NAVIGATION ERROR:", {
     code: error.code,
@@ -897,10 +930,43 @@ window.navigate = navigate;
 async function renderDashboard() {
   const role = currentUser.role;
 
-  const orgEvents = records("events").filter(e =>
-    !currentUser.organizationId ||
-    e.organizationId === currentUser.organizationId
-  );
+  console.log(
+  "CURRENT USER ID:",
+  currentUser.id
+);
+
+console.log(
+  "CURRENT USER ORG:",
+  currentUser.organizationId
+);
+
+console.log(
+  "ORGANIZATIONS:",
+  records("organizations")
+);
+
+  let orgEvents = [];
+
+if (isAdviser()) {
+
+  const myOrganizations = records("organizations")
+    .filter(o => o.adviserId === currentUser.id)
+    .map(o => o.id);
+
+  orgEvents = records("events")
+    .filter(e =>
+      myOrganizations.includes(e.organizationId)
+    );
+
+} else {
+
+  orgEvents = records("events")
+    .filter(e =>
+      !currentUser.organizationId ||
+      e.organizationId === currentUser.organizationId
+    );
+
+}
 
   const orgReservations = records("reservations").filter(r =>
     !currentUser.organizationId ||
@@ -937,29 +1003,50 @@ async function renderDashboard() {
       ]
     ];
 
+    console.log(
+  "CURRENT USER",
+  currentUser
+);
+
+console.log(
+  records("organizations")
+);
   } else if (isAdviser()) {
-    stats = [
-      [
-        "Assigned Organizations",
-        records("organizations").filter(
-          o => o.adviserId === currentUser.id
-        ).length,
-        "▤"
-      ],
-      ["Events",orgEvents.length,"◷"],
-      [
-        "Pending Reviews",
-        orgEvents.filter(e => e.status === "Pending").length,
-        "◉"
-      ],
-      [
-        "Attendance Records",
-        records("attendance").filter(a =>
-          orgEvents.some(e => e.id === a.eventId)
-        ).length,
-        "✓"
-      ]
-    ];
+
+  const myOrgId = currentUser.organizationId;
+
+  const adviserEvents = records("events").filter(
+    e => e.organizationId === myOrgId
+  );
+
+  const adviserAttendance = records("attendance").filter(
+    a => a.organizationId === myOrgId
+  );
+
+  stats = [
+    [
+      "Assigned Organizations",
+      myOrgId ? 1 : 0,
+      "▤"
+    ],
+    [
+      "Events",
+      adviserEvents.length,
+      "◷"
+    ],
+    [
+      "Pending Reviews",
+      adviserEvents.filter(
+        e => e.status === "Pending"
+      ).length,
+      "◉"
+    ],
+    [
+      "Attendance Records",
+      adviserAttendance.length,
+      "✓"
+    ]
+  ];
 
   } else {
     stats = [
@@ -1127,6 +1214,15 @@ const pageCollections = {
 function scopedRecords(page,collectionName) {
   let list = [...records(collectionName)];
 
+  console.log(
+  "ATTENDANCE LIST BEFORE:",
+  list
+);
+
+console.log(
+  "CURRENT ORG:",
+  currentUser.organizationId
+);
   if (page === "my-organization") {
     list = list.filter(
       r => r.id === currentUser.organizationId
@@ -1135,9 +1231,9 @@ function scopedRecords(page,collectionName) {
 
   if (page === "assigned-organization") {
     list = list.filter(
-      r => r.adviserId === currentUser.id
+        r => r.id === currentUser.organizationId
     );
-  }
+}
 
   if (
     page === "my-registrations" ||
@@ -1149,44 +1245,85 @@ function scopedRecords(page,collectionName) {
   }
 
   if (isOfficer()) {
-    if (
-      collectionName === "events" ||
-      collectionName === "reservations"
-    ) {
-      list = list.filter(
-        r => r.organizationId === currentUser.organizationId
-      );
-    }
 
-    if (
-      collectionName === "registrations" ||
-      collectionName === "attendance"
-    ) {
-      list = list.filter(r =>
-        records("events").some(e =>
-          e.id === r.eventId &&
-          e.organizationId === currentUser.organizationId
-        )
-      );
-    }
+  if (
+    collectionName === "events" ||
+    collectionName === "reservations"
+  ) {
+    list = list.filter(
+      r => r.organizationId === currentUser.organizationId
+    );
   }
 
   if (
-    isAdviser() &&
-    (
-      collectionName === "events" ||
-      collectionName === "attendance"
-    )
+    collectionName === "registrations" ||
+    collectionName === "attendance"
   ) {
     list = list.filter(r =>
       records("events").some(e =>
-        e.id === (
-          collectionName === "events" ? r.id : r.eventId
-        ) &&
+        e.id === r.eventId &&
         e.organizationId === currentUser.organizationId
       )
     );
   }
+}
+
+if (isAdviser()) {
+
+  if (
+    collectionName === "attendance"
+  ) {
+
+    console.table(records("attendance"));
+
+    list = [...records("attendance")];
+
+  }
+
+}
+
+if (isOfficer()) {
+
+  if (
+    collectionName === "events" ||
+    collectionName === "reservations"
+  ) {
+    list = list.filter(
+      r => r.organizationId === currentUser.organizationId
+    );
+  }
+
+  if (
+    collectionName === "registrations" ||
+    collectionName === "attendance"
+  ) {
+    list = list.filter(r =>
+      records("events").some(e =>
+        e.id === r.eventId &&
+        e.organizationId === currentUser.organizationId
+      )
+    );
+  }
+
+}
+
+if (isAdviser()) {
+
+  if (
+    collectionName === "attendance"
+  ) {
+
+    list = list.filter(
+      r =>
+        String(r.organizationId).trim() ===
+        String(currentUser.organizationId).trim()
+    );
+
+    console.table(list);
+
+  }
+
+}
 
  if (page === "browse-events") {
   const today = $now();
@@ -1198,11 +1335,10 @@ function scopedRecords(page,collectionName) {
 }
 
   if (page === "event-review") {
-    list = list.filter(r =>
-      r.status === "Pending" &&
-      r.organizationId === currentUser.organizationId
-    );
-  }
+  list = list.filter(
+    r => r.organizationId === currentUser.organizationId
+  );
+}
 
   return list;
 }
@@ -1218,9 +1354,13 @@ function renderManagementPage(page) {
 
   const cols = {
     users:[
-      "Full Name","Email","Role","Requested Role",
-      "Organization","Contact Number","Status"
-    ],
+  "Full Name",
+  "Email",
+  "Role",
+  "Organization",
+  "Contact Number",
+  "Status"
+],
     organizations:[
       "Organization Name","Acronym","Category",
       "Adviser","Officer","Status"
@@ -1355,14 +1495,14 @@ function renderManagementPage(page) {
 function renderCells(name,r) {
   const map = {
     users:[
-      r.fullName,
-      r.email,
-      r.role,
-      r.requestedRole || "—",
-      organizationName(r.organizationId),
-      r.contactNumber,
-      r.status
-    ],
+  r.fullName,
+  r.email,
+  r.role,
+  organizationName(r.organizationId),
+  r.contactNumber,
+  r.status
+],
+
 
     organizations:[
       r.organizationName,
@@ -1405,11 +1545,11 @@ function renderCells(name,r) {
     ],
 
     attendance:[
-      eventName(r.eventId),
-      userName(r.studentId),
-      r.attendanceDate,
-      r.status
-    ]
+  eventName(r.eventId),
+  userName(r.studentId),
+  r.attendanceDate,
+  r.status
+]
   };
 
   const cells = map[name] || [];
@@ -1436,6 +1576,14 @@ function renderActions(page,name,r) {
   }
 
   if (page === "browse-events") {
+
+    if (
+    currentUser.organizationId &&
+    r.organizationId !== currentUser.organizationId
+  ) {
+    return "Not Eligible";
+  }
+
     const registered = records("registrations").find(x =>
       x.eventId === r.id &&
       x.studentId === currentUser.id
@@ -1461,6 +1609,8 @@ function renderActions(page,name,r) {
   }
 
   if (page === "event-review") {
+
+  if (r.status === "Pending") {
     return `
       <button class="action-btn"
         onclick="changeStatus('events','${r.id}','Approved')">
@@ -1473,6 +1623,17 @@ function renderActions(page,name,r) {
       </button>
     `;
   }
+
+  return `
+    <span class="status ${
+      r.status === "Approved"
+        ? "status-active"
+        : "status-rejected"
+    }">
+      ${r.status}
+    </span>
+  `;
+}
 
   if (
     name === "users" &&
@@ -1533,6 +1694,23 @@ function renderActions(page,name,r) {
   if (name === "users" && !isAdmin()) {
     return "View only";
   }
+
+  if (name === "attendance") {
+
+  if (isAdviser()) {
+    return "View only";
+  }
+
+  if (isOfficer() || isAdmin()) {
+    return `
+      <button class="action-btn"
+        onclick="editRecord('attendance','${r.id}')">
+        Edit Status
+      </button>
+    `;
+  }
+
+}
 
   return `
     <button class="action-btn"
@@ -1806,8 +1984,13 @@ window.updateAttendanceEventDate = eventId => {
 /* EDIT RECORD */
 
 window.editRecord = async (name,id) => {
-  if (name === "users" && !isAdmin()) {
-    return showToast("Access denied.");
+  if (
+    name === "attendance" &&
+    isAdviser()
+  ) {
+    return showToast(
+      "Attendance records are view-only for advisers."
+    );
   }
 
   const item = getById(name,id);
@@ -1815,6 +1998,7 @@ window.editRecord = async (name,id) => {
   if (item) {
     window.openRecordModal(name,item);
   }
+
 };
 
 /* SAVE RECORD */
@@ -1964,6 +2148,7 @@ if (name === "attendance") {
           updatedAt:serverTimestamp()
         }
       );
+      await refreshData(["users"]);
 
     } else {
 
@@ -2246,7 +2431,33 @@ window.registerForEvent = async eventId => {
     return showToast("Only students can register.");
   }
 
-  const event = getById("events", eventId);
+const event = getById("events", eventId);
+console.log("USER ORG:", currentUser.organizationId);
+console.log("EVENT ORG:", event.organizationId);
+console.log("EVENT:", event);
+console.log("EVENT ID:", eventId);
+
+if (!event) {
+
+  console.error(
+    "Event not found:",
+    eventId
+  );
+
+  return showToast(
+    "Event not found."
+  );
+}
+
+  if (
+  currentUser.organizationId &&
+  event.organizationId !== currentUser.organizationId
+) {
+  return showToast(
+    "You can only register for events of your own organization."
+  );
+}
+
 
   if (
     !event ||
@@ -2262,31 +2473,32 @@ window.registerForEvent = async eventId => {
 
   const batch = writeBatch(db);
 
-  batch.set(
-    doc(db, "registrations", registrationId),
-    {
-      eventId,
-      studentId: currentUser.id,
-      organizationId: event.organizationId,
-      registrationDate: $now(),
-      status: "Registered",
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    }
-  );
+batch.set(
+  doc(db, "attendance", attendanceId),
+  {
+    eventId,
+    studentId: currentUser.id,
+    organizationId: event.organizationId,
+    attendanceDate: event.eventDate,
+    status: "Registered",
+    registrationTime: Date.now(),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }
+);
 
-  batch.set(
-    doc(db, "attendance", attendanceId),
-    {
-      eventId,
-      studentId: currentUser.id,
-      organizationId: event.organizationId,
-      attendanceDate: event.eventDate,
-      status: "Present",
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    }
-  );
+batch.set(
+  doc(db, "registrations", registrationId),
+  {
+    eventId,
+    studentId: currentUser.id,
+    organizationId: event.organizationId,
+    registrationDate: $now(),
+    status: "Registered",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }
+);
 
   try {
 
@@ -2300,36 +2512,77 @@ window.registerForEvent = async eventId => {
 
   } catch (error) {
 
-    console.error("REGISTRATION ERROR:", error);
+  console.error(
+    "REGISTRATION ERROR"
+  );
 
-    showToast(
-      error.code === "permission-denied"
-        ? "You are already registered or do not have permission."
-        : error.message
-    );
+  console.error(
+    "CODE:",
+    error.code
+  );
 
-  }
+  console.error(
+    "MESSAGE:",
+    error.message
+  );
+
+  console.error(error);
+
+  showToast(
+    error.message ||
+    error.code ||
+    "Registration failed."
+  );
+}
+
 };
 
 /* CANCEL REGISTRATION */
 
 window.cancelRegistration = async id => {
-  if (!confirm("Cancel this registration?")) {
-    return;
+
+  const item =
+  getById("registrations", id);
+
+const registeredAt =
+  item.createdAt?.toDate?.();
+
+if (registeredAt) {
+
+  const minutes =
+    (Date.now() -
+      registeredAt.getTime())
+    / 60000;
+
+  if (minutes > 5) {
+
+    return showToast(
+      "Registration can no longer be cancelled."
+    );
+
   }
+}
 
-  const item = getById("registrations",id);
-
-  if (
-    !item ||
-    item.studentId !== currentUser.id
-  ) {
+  if (item.studentId !== currentUser.id) {
     return showToast("Access denied.");
   }
 
   try {
+
     await updateDoc(
       doc(db,"registrations",id),
+      {
+        status:"Cancelled",
+        updatedAt:serverTimestamp()
+      }
+    );
+
+    await updateDoc(
+      doc(
+        db,
+        "attendance",
+        `${item.eventId}_${item.studentId}`
+      ),
       {
         status:"Cancelled",
         updatedAt:serverTimestamp()
@@ -2340,9 +2593,13 @@ window.cancelRegistration = async id => {
 
     await navigate(currentPage);
 
-  } catch (error) {
+  } catch(error) {
+
     console.error(error);
-    showToast("Unable to cancel registration.");
+
+    showToast(
+      "Unable to cancel registration."
+    );
   }
 };
 
@@ -2556,10 +2813,7 @@ async function renderProfile() {
 
           ${profileRow("Full Name", fullName)}
 
-          ${profileRow(
-            "Student ID",
-            u.studentId
-          )}
+
 
           ${profileRow(
             "Email Address",
@@ -2598,11 +2852,7 @@ async function renderProfile() {
             u.status
           )}
 
-          ${profileRow(
-            "Address",
-            u.address
-          )}
-
+          
           <button
             class="add-btn"
             onclick="editProfile()"
