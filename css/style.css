@@ -1,4 +1,8 @@
-
+/* ==========================================================
+   CampusFlow — "Study Lamp" theme
+   Cozy, warm-dark palette with soft glass surfaces.
+   Drop-in replacement: same class names as before.
+   ========================================================== */
 
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Nunito:wght@400;500;600;700;800&display=swap');
 
@@ -1541,4 +1545,668 @@ tbody tr:hover {
         transition-duration: .01ms !important;
         scroll-behavior: auto !important;
     }
+}
+
+/* CAMPUSFLOW AUTH PANEL SLIDE: explicit class change drives transition. */
+@media (min-width: 1001px) {
+  .auth-page {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    overflow: clip;
+  }
+  .auth-page > .auth-brand,
+  .auth-page > .auth-panel {
+    box-sizing: border-box;
+    min-width: 0;
+    transition: transform 950ms cubic-bezier(.65, 0, .35, 1);
+    will-change: transform;
+  }
+  .auth-page > .auth-brand {
+    grid-column: 1;
+    grid-row: 1;
+    position: relative;
+    z-index: 2;
+    transform: translateX(0);
+  }
+  .auth-page > .auth-panel {
+    grid-column: 2;
+    grid-row: 1;
+    position: relative;
+    z-index: 1;
+    transform: translateX(0);
+  }
+  .auth-page.register-layout > .auth-brand { transform: translateX(100%); }
+  .auth-page.register-layout > .auth-panel { transform: translateX(-100%); }
+
+  /* Same original left-aligned branding, a little higher and inward. */
+  .auth-brand .brand-content {
+    align-self: center;
+    width: min(100%, 535px);
+    max-width: 535px;
+    margin: auto 0;
+    text-align: left;
+    transform: translate(-14px, -42px);
+  }
+  .auth-brand .brand-content img { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-page > .auth-brand,
+  .auth-page > .auth-panel { transition: none; will-change: auto; }
+}
+
+/* REGISTRATION: compact fixed desktop form without page-length scrolling. */
+@media (min-width: 1001px) and (min-height: 650px) {
+  .auth-page.register-layout {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .auth-page.register-layout > .auth-brand,
+  .auth-page.register-layout > .auth-panel {
+    height: 100dvh;
+    min-height: 0;
+  }
+  .auth-page.register-layout > .auth-panel {
+    padding: 14px 24px;
+    align-items: center;
+  }
+  #registerSection.auth-card {
+    width: 100%;
+    max-width: 680px;
+    max-height: calc(100dvh - 28px);
+    padding: clamp(18px, 2.5vh, 28px) 30px;
+    overflow-y: auto; /* Safety fallback for zoom / unusually large text. */
+    scrollbar-width: thin;
+  }
+  #registerSection h2 { font-size: clamp(23px, 3vh, 29px); margin: 5px 0; }
+  #registerSection > .muted { margin-bottom: clamp(12px, 2vh, 20px); }
+  #registerForm {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+    row-gap: clamp(8px, 1.25vh, 14px);
+    align-items: start;
+  }
+  #registerForm > .form-group { min-width: 0; margin: 0; }
+  #registerForm .form-group label { margin-bottom: 4px; }
+  #registerForm .form-group input,
+  #registerForm .form-group select { min-height: 40px; padding: 9px 12px; }
+  #registerForm .form-group small { font-size: 10px; margin-top: 3px; }
+  #registerForm > .message,
+  #registerForm > .primary-btn { grid-column: 1 / -1; margin: 0; }
+  #registerForm > .message:empty { min-height: 0; }
+  #registerForm > .primary-btn { min-height: 43px; padding: 10px 14px; }
+  #registerSection > .auth-switch { margin-top: 12px; padding-top: 10px; }
+}
+
+/* On small screens or short windows, prioritize access to every field. */
+@media (max-width: 1000px), (max-height: 649px) {
+  .auth-page:has(#registerSection:not(.hidden)) { min-height: 100dvh; height: auto; overflow: visible; }
+  #registerSection { max-height: none; overflow: visible; }
+}
+
+/* AUTH FINAL: branding stays on the LEFT, both forms on the RIGHT. */
+@media (min-width: 1001px) {
+  .auth-page,
+  .auth-page.register-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .auth-page > .auth-brand,
+  .auth-page.register-layout > .auth-brand {
+    grid-column: 1;
+    grid-row: 1;
+    transform: none;
+    border-right: 1px solid var(--border-soft);
+    border-left: 0;
+  }
+  .auth-page > .auth-panel,
+  .auth-page.register-layout > .auth-panel {
+    grid-column: 2;
+    grid-row: 1;
+    transform: none;
+  }
+  .auth-brand .brand-content {
+    align-self: flex-start;
+    text-align: left;
+    transform: translateY(-34px);
+    width: min(100%, 535px);
+    margin: auto 0;
+  }
+  .auth-brand .brand-content img { margin-left: 0; }
+}
+
+/* ONE-COLUMN registration, compressed but with all existing fields. */
+@media (min-width: 1001px) and (min-height: 650px) {
+  .auth-page.register-layout > .auth-panel { padding: 10px 18px; }
+  #registerSection.auth-card {
+    max-width: 455px;
+    width: 100%;
+    max-height: calc(100dvh - 20px);
+    padding: clamp(12px, 2vh, 22px) 25px;
+    overflow-y: auto; /* fallback only when zoom/large text requires it */
+  }
+  #registerForm {
+    display: block;
+  }
+  #registerSection .eyebrow { font-size: 11px; }
+  #registerSection h2 { font-size: 24px; margin: 3px 0; }
+  #registerSection > .muted { font-size: 12px; margin-bottom: 9px; }
+  #registerForm > .form-group { margin: 0 0 6px; }
+  #registerForm .form-group label { font-size: 11px; margin: 0 0 3px; }
+  #registerForm .form-group input,
+  #registerForm .form-group select { min-height: 34px; padding: 6px 11px; font-size: 12px; }
+  #registerForm .form-group small { font-size: 10px; line-height: 1.2; margin-top: 2px; }
+  #registerForm > .message { margin: 0; min-height: 14px; font-size: 11px; }
+  #registerForm > .primary-btn { min-height: 38px; padding: 8px 12px; font-size: 12px; }
+  #registerSection > .auth-switch { margin-top: 8px; padding-top: 8px; font-size: 12px; }
+}
+
+/* Registration readability improvements (keeps the single-column layout). */
+@media (min-width: 1001px) and (min-height: 650px) {
+  #registerSection.auth-card {
+    max-width: 490px;
+    padding: 16px 28px;
+  }
+  #registerSection .eyebrow { font-size: 12px; }
+  #registerSection h2 { font-size: 28px; line-height: 1.2; margin: 5px 0; }
+  #registerSection > .muted { font-size: 13px; margin-bottom: 11px; }
+  #registerForm > .form-group { margin-bottom: 5px; }
+  #registerForm .form-group label { font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+  #registerForm .form-group input,
+  #registerForm .form-group select {
+    min-height: 41px;
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+  #registerForm .form-group small { font-size: 11px; line-height: 1.2; }
+  #registerForm > .message { font-size: 12px; min-height: 16px; }
+  #registerForm > .primary-btn { font-size: 14px; min-height: 43px; }
+  #registerSection > .auth-switch { font-size: 13px; margin-top: 9px; padding-top: 9px; }
+}
+
+/* =====================================================
+   CAMPUSFLOW EDGE PULL CORD: far right, hover to reveal.
+   A dedicated width keeps the profile from being covered.
+   ===================================================== */
+.topbar { padding-right: 8px; overflow: visible; }
+.topbar-right { gap: 10px; min-width: 0; }
+.edge-theme {
+  position: relative;
+  align-self: center;
+  flex: 0 0 98px;
+  height: 68px;
+  margin-right: 0;
+  z-index: 32;
+  isolation: isolate;
+  user-select: none;
+}
+.edge-theme-peek {
+  position: absolute;
+  right: 0;
+  top: 18px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 36px;
+  border-radius: 10px 0 0 10px;
+  background: var(--panel2);
+  color: var(--honey);
+  font-size: 17px;
+  box-shadow: -2px 1px 6px rgba(0,0,0,.12);
+  border: 1px solid var(--border-soft);
+  transition: opacity .2s;
+  pointer-events: none;
+}
+.edge-theme-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--panel);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(10px);
+  pointer-events: none;
+  transition: opacity .22s ease, transform .25s ease, visibility .22s;
+}
+.edge-theme:hover .edge-theme-panel,
+.edge-theme:focus-within .edge-theme-panel,
+.edge-theme.is-dragging .edge-theme-panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+.edge-theme:hover .edge-theme-peek,
+.edge-theme:focus-within .edge-theme-peek { opacity: 0; }
+.edge-theme-state {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--text);
+}
+.edge-theme-led {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #99848b;
+  box-shadow: 0 0 0 2px rgba(153,132,139,.12);
+}
+:root[data-theme="light"] .edge-theme-led {
+  background: #ebaa33;
+  box-shadow: 0 0 7px 2px rgba(241,177,53,.55);
+}
+.edge-theme-pull {
+  --cord-y: 0px;
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%) translateY(var(--cord-y));
+  width: 42px;
+  height: 40px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  transition: transform .22s cubic-bezier(.2,.9,.3,1);
+}
+.edge-theme.is-dragging .edge-theme-pull { transition: none; cursor: grabbing; }
+.edge-theme-string {
+  position: absolute;
+  width: 2px;
+  height: 18px;
+  left: 20px;
+  top: 0;
+  border-radius: 2px;
+  background: linear-gradient(#b58a71,#dfb799);
+}
+.edge-theme-knob {
+  position: absolute;
+  left: 12px;
+  top: 17px;
+  width: 18px;
+  height: 16px;
+  border-radius: 9px 9px 12px 12px;
+  background: linear-gradient(135deg,#f6c787,#dc9289);
+  border: 2px solid rgba(156,92,74,.6);
+  box-shadow: 0 2px 6px rgba(0,0,0,.2);
+}
+.edge-theme-hint {
+  position: absolute;
+  bottom: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media(max-width:750px) {
+  .topbar { padding-right: 4px; }
+  .topbar-right { gap: 4px; }
+  .edge-theme { flex-basis: 73px; height: 67px; }
+  .edge-theme-state { font-size: 9px; gap: 3px; }
+  .edge-theme-hint { font-size: 8px; }
+}
+@media(max-width:420px) {
+  .topbar { padding-left: 8px; padding-right: 3px; }
+  .edge-theme { flex-basis: 66px; }
+  .edge-theme-state { font-size: 8px; }
+}
+@media(hover:none) {
+  .edge-theme-peek { opacity: 0; }
+  .edge-theme-panel { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .edge-theme-panel,.edge-theme-pull { transition: none; }
+}
+/* Light mode keeps the original visual hierarchy while improving contrast. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg:#faf6ed; --panel:#fffdf8; --panel2:#f4e9dc;
+  --border:#d3c1b8; --border-soft:rgba(106,77,64,.2);
+  --text:#302531; --muted:#60525b; --placeholder:#807179;
+  --honey:#925113; --honey-rgb:150,93,38;
+  --success:#187245; --danger:#aa2c45; --warning:#865309;
+  --shadow:0 10px 30px rgba(86,55,44,.12);
+}
+:root[data-theme="light"] body { background:radial-gradient(circle at 12% 0,rgba(242,184,115,.16),transparent 50%),var(--bg); }
+:root[data-theme="light"] .sidebar { background:rgba(255,250,243,.97); }
+:root[data-theme="light"] .topbar { background:rgba(255,250,243,.94); }
+:root[data-theme="light"] .stat-card,
+:root[data-theme="light"] .content-card,
+:root[data-theme="light"] .auth-card { background:linear-gradient(180deg,#fffefa,#f9f2e9);box-shadow:0 4px 16px rgba(78,54,43,.08); }
+:root[data-theme="light"] .nav-item { color:#60525a; }
+:root[data-theme="light"] .nav-label { color:#78666e; }
+:root[data-theme="light"] .nav-item.active { background:#f4e5d7;color:#8e501e; }
+:root[data-theme="light"] .sidebar-profile,
+:root[data-theme="light"] .topbar-user,
+:root[data-theme="light"] .notification-btn { background:#f8f1e8; }
+:root[data-theme="light"] .profile-dropdown {background:rgba(255,251,245,.98);border-color:var(--border);box-shadow:0 16px 36px rgba(73,52,45,.16);}
+:root[data-theme="light"] .profile-dropdown button {color:var(--text);}
+:root[data-theme="light"] .form-group label {color:#4e3b45;}
+:root[data-theme="light"] .form-group input,
+:root[data-theme="light"] .form-group select,
+:root[data-theme="light"] .form-group textarea,
+:root[data-theme="light"] .search-input,
+:root[data-theme="light"] .filter-select {background-color:#fffdfa;color:var(--text);border-color:var(--border);}
+:root[data-theme="light"] .form-group select option,
+:root[data-theme="light"] .filter-select option {background:#fffdfa;color:var(--text);}
+:root[data-theme="light"] input:-webkit-autofill {box-shadow:0 0 0 100px #fffdfa inset;-webkit-text-fill-color:var(--text);}
+:root[data-theme="light"] th {background:#f1e7df;color:#493b44;}
+:root[data-theme="light"] td {color:#362d36;}
+:root[data-theme="light"] tbody tr:hover {background:#fff1e2;}
+:root[data-theme="light"] .action-btn,
+:root[data-theme="light"] .secondary-btn {background:#f5e9dc;color:var(--text);border-color:var(--border);}
+:root[data-theme="light"] .action-btn.delete {color:#ad344c;}
+:root[data-theme="light"] .modal {background:linear-gradient(180deg,#fffdf8,#f7ede2);}
+:root[data-theme="light"] .modal-header button {background:#efe3d8;color:var(--text);}
+:root[data-theme="light"] .toast {background:#fffdf8;color:var(--text);}
+:root[data-theme="light"] .empty-state {background:#fffaf5;}
+:root[data-theme="light"] .status-active {background:#dff1e5;color:#1c703f;}
+:root[data-theme="light"] .status-rejected {background:#fce2e5;color:#a12f43;}
+:root[data-theme="light"] .status-pending {background:#fff0ce;color:#83520d;}
+:root[data-theme="light"] .auth-brand {background:linear-gradient(160deg,#fff0e2,#f7e7e3);}
+:root[data-theme="light"] .brand-content p {color:#5e4f55;}
+:root[data-theme="light"] .welcome-banner {background:linear-gradient(115deg,#80516b,#a66a67,#a37549);}
+:root[data-theme="light"] .welcome-banner h2 {color:#fff8ee;}
+:root[data-theme="light"] .welcome-banner p {color:#fff2e8;}
+
+/* HOTFIX: Keep notification and profile in original right-aligned positions.
+   Pull indicator lives ONLY to the left of notification. No page overflow. */
+html, body { max-width: 100%; overflow-x: clip; }
+.topbar { padding-right: 36px; }
+.topbar-right { justify-content: flex-end; flex-shrink: 0; gap: 12px; }
+.edge-theme {
+  flex: 0 0 78px;
+  width: 78px;
+  height: 65px;
+  margin: 0;
+  z-index: 16;
+}
+.edge-theme-peek { right: 5px; top: 16px; }
+.edge-theme-panel { inset: 0; border-radius: 11px; }
+.edge-theme-state { top: 4px; font-size: 10px; }
+.edge-theme-pull { top: 18px; }
+.edge-theme-hint { bottom: 2px; }
+@media(max-width:750px) {
+  .topbar { padding-right: 16px; }
+  .topbar-right { gap: 7px; }
+  .edge-theme { flex-basis: 67px; width: 67px; }
+  .edge-theme-state { font-size: 9px; }
+}
+@media(max-width:420px) {
+  .topbar { padding-left: 10px; padding-right: 8px; }
+  .topbar-right { gap: 4px; }
+  .edge-theme { flex-basis: 59px; width: 59px; }
+  .edge-theme-state { font-size: 8px; }
+}
+
+/* FINAL: theme control matches the notification's 42x42 button frame. */
+.topbar-right .edge-theme {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  margin: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: rgba(255,244,232,.05);
+  transition: background .2s, border-color .2s;
+}
+.topbar-right .edge-theme:hover,
+.topbar-right .edge-theme:focus-within {
+  background: rgba(var(--honey-rgb),.14);
+  border-color: rgba(var(--honey-rgb),.4);
+}
+.edge-theme .edge-theme-peek {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 17px;
+}
+/* Expand leftwards on hover, leaving notification and profile untouched. */
+.edge-theme .edge-theme-panel {
+  inset: auto 0 auto auto;
+  top: 0;
+  right: 0;
+  left: auto;
+  width: 106px;
+  height: 78px;
+  border-radius: 12px;
+  transform: translateY(-5px);
+  box-shadow: 0 12px 28px rgba(0,0,0,.18);
+}
+.edge-theme:hover .edge-theme-panel,
+.edge-theme:focus-within .edge-theme-panel,
+.edge-theme.is-dragging .edge-theme-panel {
+  transform: translateY(0);
+}
+.edge-theme .edge-theme-pull { top: 22px; }
+.edge-theme .edge-theme-hint { bottom: 3px; }
+@media(max-width:750px) {
+  .topbar-right .edge-theme { flex: 0 0 42px; width:42px; min-width:42px; height:42px; }
+  .edge-theme .edge-theme-panel { width: 94px; height: 76px; }
+}
+@media(max-width:420px) {
+  .topbar-right .edge-theme { flex: 0 0 42px; width:42px; min-width:42px; height:42px; }
+  .edge-theme .edge-theme-panel { width: 87px; }
+}
+
+/* FINAL HOVER: pull cord hangs directly BELOW the square theme button.
+   No background card, box, or separate floating panel. */
+.topbar-right .edge-theme {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: rgba(255,244,232,.05);
+  overflow: visible;
+  isolation: isolate;
+}
+.edge-theme .edge-theme-peek {
+  inset: 0;
+  width: 100%; height: 100%;
+  display: grid; place-items: center;
+  border: 0; background: transparent; border-radius: 12px;
+  opacity: 1;
+}
+/* The light icon stays inside its 42px square when hovered. */
+.edge-theme:hover .edge-theme-peek,
+.edge-theme:focus-within .edge-theme-peek { opacity: 1; }
+.edge-theme .edge-theme-panel {
+  position: absolute;
+  top: calc(100% - 1px);
+  left: -1px;
+  right: auto;
+  bottom: auto;
+  width: 42px;
+  height: 113px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-5px);
+  pointer-events: none;
+  transition: opacity .2s, transform .25s, visibility .2s;
+}
+.edge-theme:hover .edge-theme-panel,
+.edge-theme:focus-within .edge-theme-panel,
+.edge-theme.is-dragging .edge-theme-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.edge-theme .edge-theme-pull {
+  top: 0;
+  left: 50%;
+  width: 42px;
+  height: 70px;
+}
+.edge-theme .edge-theme-string {
+  top: 0;
+  left: 20px;
+  height: 34px;
+}
+.edge-theme .edge-theme-knob {
+  top: 33px;
+  left: 12px;
+}
+.edge-theme .edge-theme-state {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  min-width: 83px;
+  padding: 4px 7px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: 0 4px 10px rgba(0,0,0,.12);
+  font-size: 10px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.edge-theme .edge-theme-hint {
+  position: absolute;
+  top: 86px;
+  bottom: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  font-size: 9px;
+  text-shadow: 0 1px 5px var(--bg);
+  pointer-events: none;
+}
+@media(max-width:750px) {
+  .edge-theme .edge-theme-panel {
+    width: 42px;
+    height: 113px;
+    top: calc(100% - 1px);
+    left: -1px;
+    right: auto;
+  }
+  .edge-theme .edge-theme-state { font-size: 10px; }
+}
+@media(hover:none) {
+  .edge-theme .edge-theme-peek { opacity: 1; }
+  .edge-theme .edge-theme-panel {
+    opacity: 0; visibility: hidden; pointer-events: none;
+  }
+  .edge-theme:focus-within .edge-theme-panel {
+    opacity: 1; visibility: visible; pointer-events: auto;
+  }
+}
+
+/* Login / registration: same 42px pull-cord button in the upper right. */
+#authPage { position: relative; }
+#authPage > .edge-theme {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+  z-index: 45;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: rgba(255,244,232,.05);
+  isolation: isolate;
+}
+#authPage > .edge-theme:hover,
+#authPage > .edge-theme:focus-within {
+  background: rgba(var(--honey-rgb),.14);
+  border-color: rgba(var(--honey-rgb),.4);
+}
+#authPage > .edge-theme .edge-theme-peek {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+}
+#authPage > .edge-theme:hover .edge-theme-peek,
+#authPage > .edge-theme:focus-within .edge-theme-peek { opacity: 1; }
+#authPage > .edge-theme .edge-theme-panel {
+  top: calc(100% - 1px);
+  left: -1px;
+  right: auto;
+  bottom: auto;
+  width: 42px;
+  height: 113px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-5px);
+  pointer-events: none;
+}
+#authPage > .edge-theme:hover .edge-theme-panel,
+#authPage > .edge-theme:focus-within .edge-theme-panel,
+#authPage > .edge-theme.is-dragging .edge-theme-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+#authPage > .edge-theme .edge-theme-pull { top: 0; left: 50%; width: 42px; height: 70px; }
+#authPage > .edge-theme .edge-theme-string { top: 0; left: 20px; height: 34px; }
+#authPage > .edge-theme .edge-theme-knob { top: 33px; left: 12px; }
+#authPage > .edge-theme .edge-theme-state {
+  top: 60px; left: 50%; width: max-content; min-width: 83px;
+  transform: translateX(-50%);
+  padding: 4px 7px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: 0 4px 10px rgba(0,0,0,.12);
+  font-size: 10px;
+}
+#authPage > .edge-theme .edge-theme-hint {
+  top: 86px; bottom: auto; left: 50%; width: max-content;
+  transform: translateX(-50%);
+  font-size: 9px;
+}
+@media(max-width:750px) {
+  #authPage > .edge-theme { top: 12px; right: 12px; }
+  #authPage > .edge-theme .edge-theme-panel { width: 42px; height: 113px; }
+}
+@media(hover:none) {
+  #authPage > .edge-theme .edge-theme-peek { opacity: 1; }
+  #authPage > .edge-theme .edge-theme-panel { opacity: 0; visibility: hidden; pointer-events: none; }
+  #authPage > .edge-theme:focus-within .edge-theme-panel { opacity: 1; visibility: visible; pointer-events: auto; }
 }

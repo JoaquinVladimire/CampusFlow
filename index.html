@@ -35,6 +35,19 @@
 
     <!-- AUTHENTICATION -->
     <main id="authPage" class="auth-page">
+    <!-- Same pull-cord appearance control on login and registration pages. -->
+    <div class="edge-theme" id="loginEdgeTheme" aria-label="Appearance control">
+      <span class="edge-theme-peek" aria-hidden="true">☼</span>
+      <div class="edge-theme-panel">
+        <div class="edge-theme-state" id="loginEdgeThemeState" aria-live="polite"><span class="edge-theme-led"></span> Light Off</div>
+        <button type="button" class="edge-theme-pull" id="loginEdgeThemePull" aria-label="Pull down for light mode" aria-pressed="false" title="Drag the cord downward to switch theme">
+          <span class="edge-theme-string" aria-hidden="true"></span>
+          <span class="edge-theme-knob" aria-hidden="true"></span>
+        </button>
+        <span class="edge-theme-hint" id="loginEdgeThemeHint">Pull down</span>
+      </div>
+    </div>
+
         <section class="auth-brand">
             <div class="brand-content">
                 <img src="assets/CampusFlowLogo.png" alt="CampusFlow Logo">
@@ -278,6 +291,19 @@
                     <h3 id="pageHeading">Dashboard</h3>
                 </div>
                 <div class="topbar-right">
+                        <!-- Edge pull-cord appearance control; separate from the profile dropdown. -->
+    <div class="edge-theme" id="edgeTheme" aria-label="Appearance control">
+      <span class="edge-theme-peek" aria-hidden="true">☼</span>
+      <div class="edge-theme-panel">
+        <div class="edge-theme-state" id="edgeThemeState" aria-live="polite"><span class="edge-theme-led"></span> Light Off</div>
+        <button type="button" class="edge-theme-pull" id="edgeThemePull" aria-label="Pull down for light mode" aria-pressed="false" title="Drag the cord downward to switch theme">
+          <span class="edge-theme-string" aria-hidden="true"></span>
+          <span class="edge-theme-knob" aria-hidden="true"></span>
+        </button>
+        <span class="edge-theme-hint" id="edgeThemeHint">Pull down</span>
+      </div>
+    </div>
+
                     <button class="notification-btn" onclick="openNotifications()">♧</button>
                     <div class="topbar-user profile-menu">
 
@@ -323,6 +349,82 @@
 
     <div id="toast" class="toast"></div>
 
-    <script type="module" src="js/app.js"></script>
+    
+<script>
+// Shared theme controller for both login and signed-in appearance pull cords.
+(() => {
+  const root = document.documentElement;
+  const KEY = 'campusflow-theme';
+  const pairs = [
+    ['edgeTheme','edgeThemePull','edgeThemeState','edgeThemeHint'],
+    ['loginEdgeTheme','loginEdgeThemePull','loginEdgeThemeState','loginEdgeThemeHint']
+  ].map(([a,b,c,d]) => ({
+    panel:document.getElementById(a),
+    handle:document.getElementById(b),
+    indicator:document.getElementById(c),
+    hint:document.getElementById(d)
+  })).filter(x => x.panel && x.handle && x.indicator && x.hint);
+  if (!pairs.length) return;
+
+  function applyTheme(mode, store=true) {
+    const light = mode === 'light';
+    root.dataset.theme = light ? 'light' : 'dark';
+    for (const w of pairs) {
+      w.indicator.innerHTML = '<span class="edge-theme-led"></span>' + (light ? 'Light On' : 'Light Off');
+      w.handle.setAttribute('aria-pressed', String(light));
+      w.handle.setAttribute('aria-label', light ? 'Pull down for dark mode' : 'Pull down for light mode');
+      w.hint.textContent = 'Pull down';
+    }
+    if (store) try { localStorage.setItem(KEY,light ? 'light' : 'dark'); } catch (_) {}
+  }
+  let initial = 'dark';
+  try { if (localStorage.getItem(KEY) === 'light') initial = 'light'; } catch (_) {}
+  applyTheme(initial,false);
+
+  for (const w of pairs) {
+    let pointer = null, startY = 0, distance = 0, suppressClick = false;
+    function reset() {
+      pointer = null; distance = 0;
+      w.panel.classList.remove('is-dragging');
+      w.handle.style.setProperty('--cord-y', '0px');
+    }
+    w.handle.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      pointer = e.pointerId;
+      startY = e.clientY;
+      distance = 0;
+      suppressClick = false;
+      w.panel.classList.add('is-dragging');
+      w.handle.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+    });
+    w.handle.addEventListener('pointermove', e => {
+      if (e.pointerId !== pointer) return;
+      distance = Math.max(0, Math.min(60, e.clientY - startY));
+      w.handle.style.setProperty('--cord-y', distance + 'px');
+      w.hint.textContent = distance >= 25 ? 'Release' : 'Pull down';
+    });
+    w.handle.addEventListener('pointerup', e => {
+      if (e.pointerId !== pointer) return;
+      const toggle = Math.max(distance, e.clientY - startY) >= 25;
+      suppressClick = true;
+      reset();
+      if (toggle) applyTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
+      else applyTheme(root.dataset.theme,false);
+    });
+    w.handle.addEventListener('pointercancel', () => { reset();applyTheme(root.dataset.theme,false); });
+    w.handle.addEventListener('lostpointercapture', () => {
+      if (pointer !== null) { reset();applyTheme(root.dataset.theme,false); }
+    });
+    w.handle.addEventListener('click', e => {
+      e.stopPropagation();
+      if (suppressClick) { suppressClick = false; return; }
+      if (e.detail === 0) applyTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
+    });
+  }
+})();
+</script>
+
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
