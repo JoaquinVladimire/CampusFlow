@@ -41,7 +41,7 @@ const COLLECTIONS = [
 
 const permissions = {
   Administrator: ["dashboard","users","organizations","rooms","events","reservations","registrations","attendance","reports","settings","profile"],
-  "Organization Officer": ["dashboard","my-organization","events","reservations","registrations","attendance","settings","profile"],
+  "Organization Officer": ["dashboard","my-organization","students","rooms","events","reservations","registrations","attendance","settings","profile"],
   "Organization Adviser": ["dashboard","assigned-organization","event-review","attendance","reports","settings","profile"],
   Student: ["dashboard","browse-events","my-registrations","attendance-history","profile"]
 };
@@ -51,6 +51,7 @@ const pageLabels = {
   users:"User Management",
   organizations:"Organization Management",
   "my-organization":"My Organization",
+  students:"Assign Students",
   "assigned-organization":"Assigned Organization",
   rooms:"Room Management",
   events:"Event Management",
@@ -77,7 +78,9 @@ const navItems = {
     ["reports","▥","Reports"],
   ],
   "Organization Officer":[
-    ["my-organization","▤","My Organization"],
+        ["my-organization","▤","My Organization"],
+    ["students","♙","Assign Students"],
+    ["rooms","▣","Rooms"],
     ["events","◷","Events"],
     ["reservations","▦","Reservations"],
     ["registrations","♙","Registrations"],
@@ -172,7 +175,8 @@ const fieldDefinitions = {
     ["reservationDate","Reservation Date","date"],
     ["startTime","Start Time","time"],
     ["endTime","End Time","time"],
-    ["purpose","Purpose","text"]
+    ["purpose","Purpose","text"],
+    ["status","Reservation Status","select",["Pending","Approved","Rejected"]]
   ],
 
   registrations: [
@@ -315,7 +319,16 @@ if (name === "users") {
       return [];
     }
 
-    // Only load users from the assigned organization.
+    // Load assigned users and eligible unassigned students for officers.
+    if (isOfficer()) {
+      const [own, unassigned] = await Promise.all([
+        getDocs(query(root, where("organizationId","==",currentUser.organizationId))),
+        getDocs(query(root, where("organizationId","==",""), where("role","==","Student"), where("status","==","Active")))
+      ]);
+      const unique = new Map([...own.docs,...unassigned.docs].map(d => [d.id,{id:d.id,...d.data()}]));
+      cache.users = [...unique.values()];
+      return cache.users;
+    }
     request = getDocs(
       query(
         root,
@@ -352,15 +365,9 @@ if (name === "users") {
 
   } else if (name === "reservations") {
 
-    if (isAdmin()) {
+    if (isAdmin() || isOfficer()) {
       request = getDocs(root);
-    } else if (isOfficer()) {
-      request = getDocs(
-        query(
-          root,
-          where("organizationId","==",currentUser.organizationId)
-        )
-      );
+      
     } else {
       cache[name] = [];
       return cache[name];
@@ -1287,6 +1294,7 @@ const pageCollections = {
   users:"users",
   organizations:"organizations",
   "my-organization":"organizations",
+  students:"users",
   "assigned-organization":"organizations",
   rooms:"rooms",
   events:"events",
@@ -1303,12 +1311,17 @@ function scopedRecords(page, collectionName) {
 
   let list = [...records(collectionName)];
 
+  if (page === "students") {
+    list = list.filter(r => r.role === "Student" && r.status === "Active" &&
+      (!r.organizationId || r.organizationId === currentUser.organizationId));
+  }
   // =====================================
   // MY ORGANIZATION
   // =====================================
   if (page === "my-organization") {
-    list = list.filter(
-      r => r.id === currentUser.organizationId
+        list = list.filter(r =>
+      r.id === currentUser.organizationId ||
+      (isOfficer() && r.officerId === currentUser.id)
     );
   }
 
@@ -1340,7 +1353,7 @@ function scopedRecords(page, collectionName) {
 
     if (
       collectionName === "events" ||
-      collectionName === "reservations" ||
+
       collectionName === "registrations" ||
       collectionName === "attendance"
     ) {
@@ -1489,7 +1502,7 @@ function renderManagementPage(page) {
           "my-registrations",
           "attendance-history",
           "event-review"
-        ].includes(page) ||
+                  ].includes(page) && !(page === "my-organization" && isOfficer()) ||
         collectionName === "users" ||
         (collectionName === "attendance" && isAdviser()) ||
         collectionName === "registrations"
@@ -1623,8 +1636,8 @@ function renderCells(name,r) {
       r.purpose,
       organizationName(r.organizationId),
       roomName(r.roomId),
-      r.reservationDate,
-      r.status
+          r.reservationDate,
+    r.status || "Pending"
     ],
 
     registrations:[
@@ -1768,6 +1781,13 @@ return `
     `;
   }
 
+  if (page === "students" && isOfficer()) {
+    if (r.organizationId === currentUser.organizationId) {
+      return `<button class="action-btn delete" onclick="editStudentOrganization('${r.id}')">Remove from Organization</button>`;
+    }
+    return `<button class="action-btn" onclick="assignStudentToOrg('${r.id}')">Assign to My Organization</button>`;
+  }
+
   // =====================================
   // ADMIN USER ROLE APPROVAL
   // =====================================
@@ -1800,8 +1820,8 @@ return `
   // =====================================
   if (
     name === "reservations" &&
-    isAdmin() &&
-    r.status === "Pending"
+        (isAdmin() || isOfficer()) &&
+    (!r.status || r.status === "Pending")
   ) {
     return `
       <button class="action-btn"
@@ -1813,8 +1833,35 @@ return `
         onclick="changeStatus('reservations','${r.id}','Rejected')">
         Reject
       </button>
+      <button class="action-btn" onclick="editRecord('reservations','${r.id}')">Edit</button>
     `;
   }
+  // =====================================
+// ADMIN EVENT APPROVAL
+// =====================================
+
+if (
+  name === "events" &&
+  isAdmin() &&
+  r.status === "Pending"
+) {
+  return `
+    <button class="action-btn"
+      onclick="changeStatus('events','${r.id}','Approved')">
+      Approve
+    </button>
+
+    <button class="action-btn delete"
+      onclick="changeStatus('events','${r.id}','Rejected')">
+      Reject
+    </button>
+
+    <button class="action-btn"
+      onclick="editRecord('events','${r.id}')">
+      Edit
+    </button>
+  `;
+}
 
   // =====================================
   // OFFICER EVENT PERMISSION
@@ -1827,20 +1874,27 @@ return `
     return "View only";
   }
 
+    // =====================================
+  // ADVISER ORGANIZATION VIEW ONLY
   // =====================================
-  // ORGANIZATION VIEW ONLY
-  // =====================================
-  if (
-    ["my-organization", "assigned-organization"].includes(page)
-  ) {
+  if (page === "assigned-organization") {
     return "View only";
   }
 
   // =====================================
   // USER MANAGEMENT PERMISSION
   // =====================================
-  if (name === "users" && !isAdmin()) {
+    if (name === "users" && !isAdmin()) {
     return "View only";
+  }
+  if (name === "organizations" && isOfficer()) {
+    return r.officerId === currentUser.id
+      ? `<button class="action-btn" onclick="editRecord('organizations','${r.id}')">Edit</button>`
+      : "View only";
+  }
+
+  if (name === "reservations" && isOfficer()) {
+    return `<button class="action-btn" onclick="editRecord('reservations','${r.id}')">Edit</button>`;
   }
 
   // =====================================
@@ -1957,11 +2011,14 @@ window.openRecordModal = (name,record=null) => {
     return showToast("Access denied.");
   }
 
-  if (name === "organizations" && !isAdmin()) {
-    return showToast("Access denied.");
-  }
+  if (
+  name === "organizations" &&
+    !(isAdmin() || (isOfficer() && (!record || record.officerId === currentUser.id)))
+) {
+  return showToast("Access denied.");
+}
 
-  if (name === "rooms" && !isAdmin()) {
+  if (name === "rooms" && !(isAdmin() || isOfficer())) {
     return showToast("Access denied.");
   }
 
@@ -1972,6 +2029,7 @@ window.openRecordModal = (name,record=null) => {
   if (name === "reservations" && !(isAdmin() || isOfficer())) {
     return showToast("Access denied.");
   }
+
 
   if (
     ["registrations","attendance"].includes(name) &&
@@ -1989,7 +2047,7 @@ window.openRecordModal = (name,record=null) => {
     $("modalTitle").textContent = "Edit Attendance Status";
     $("modalBody").innerHTML = `<form id="recordForm">
       <div class="form-group"><label>Status</label><select name="status" required>
-      ${["Awaiting Attendance","Present","Absent","Late"].map(x=>`<option ${record.status===x?"selected":""}>${x}</option>`).join("")}
+      ${["Present","Absent","Late"].map(x=>`<option ${record.status===x?"selected":""}>${x}</option>`).join("")}
       </select></div>
       <div class="modal-actions"><button type="button" class="secondary-btn" onclick="closeModal()">Cancel</button>
       <button type="submit" class="primary-btn">Save Changes</button></div></form>`;
@@ -2005,19 +2063,30 @@ window.openRecordModal = (name,record=null) => {
 
   let html = `<form id="recordForm">`;
 
-  defs.forEach(([key,label,type,options]) => {
-    let value = record?.[key] ?? "";
+      defs.forEach(([key,label,type,options]) => {
+      let value = record?.[key] ?? "";
+      if (name === "organizations" && isOfficer() && key === "adviserId") {
+        // Adviser can be assigned later by the administrator.
+        html += `<div class="form-group"><label>Adviser (optional)</label><select name="adviserId"><option value="">Assign later</option>${selectOptions("adviser", value)}</select></div>`;
+        return;
+      }
 
-    if (
-        name === "events" &&
-        key === "status" &&
-        isOfficer()
-    ) {
+          if (
+                (name === "organizations" && key === "officerId" && isOfficer())
+      ) {
         return;
     }
 
     if (!record && key === "status") {
       value = options?.[0] || "";
+    }
+    // Officers may manage event statuses for their assigned organization.
+    if (name === "events" && key === "status" && isOfficer()) {
+      html += `<div class="form-group"><label>Event Status</label>
+        <select name="status" required>
+          ${["Pending","Approved","Rejected","Completed","Cancelled"].map(x => `<option value="${x}" ${value === x ? "selected" : ""}>${x}</option>`).join("")}
+        </select></div>`;
+      return;
     }
 
     if (
@@ -2033,7 +2102,7 @@ window.openRecordModal = (name,record=null) => {
       key === "organizationId" &&
       isOfficer()
     ) {
-      value = currentUser.organizationId;
+      value = record?.organizationId || currentUser.organizationId;
     }
 
     if (
@@ -2418,21 +2487,25 @@ if (name === "attendance") {
             }
           }
 
-          payload.status = "Pending";
-
-        } else if (!editingId) {
+            if (!["Pending", "Approved", "Rejected", "Completed", "Cancelled"].includes(payload.status)) {
+              throw new Error("Invalid event status.");
+            }
+          } else if (!editingId) {
           payload.status = "Pending";
         }
       }
 
       if (name === "reservations") {
-        payload.requestedBy = currentUser.id;
+        if (!editingId) payload.requestedBy = currentUser.id;
 
-        if (isOfficer()) {
-          payload.status = "Pending";
-        }
-
-        if (!editingId) {
+          if (!editingId) {
+            payload.status = "Pending";
+          } else if (isOfficer() || isAdmin()) {
+            if (!["Pending", "Approved", "Rejected"].includes(payload.status)) {
+              throw new Error("Invalid reservation status.");
+            }
+          }
+          if (!editingId) {
           payload.createdAt = serverTimestamp();
         }
       }
@@ -2452,6 +2525,22 @@ if (name === "attendance") {
         throw new Error("Access denied.");
       }
 
+      if (name === "organizations" && isOfficer()) {
+      if (editingId) {
+      const oldOrg = getById("organizations", editingId);
+      if (!oldOrg || oldOrg.officerId !== currentUser.id) {
+        throw new Error("You can only manage your own organization.");
+      }
+      payload.officerId = currentUser.id;
+    } else {
+      if (currentUser.organizationId) {
+        throw new Error("You already belong to an organization.");
+      }
+      payload.officerId = currentUser.id;
+      payload.status = "Active";
+    }
+}
+
       const ref = editingId
   ? doc(db, name, editingId)
   : (
@@ -2463,8 +2552,21 @@ if (name === "attendance") {
           )
         : doc(collection(db, name))
     );
-      if (editingId) {
-        await updateDoc(ref,{
+              if (name === "organizations" && isOfficer() && !editingId) {
+          const batch = writeBatch(db);
+          batch.set(ref, {
+            ...payload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          batch.update(doc(db, "users", currentUser.id), {
+            organizationId: ref.id,
+            updatedAt: serverTimestamp()
+          });
+          await batch.commit();
+          currentUser.organizationId = ref.id;
+        } else if (editingId) {
+          await updateDoc(ref,{
           ...payload,
           updatedAt:serverTimestamp()
         });
@@ -2517,14 +2619,11 @@ window.deleteRecord = async (name,id) => {
     return showToast("You cannot delete your own account.");
   }
 
-  if (
-    name === "organizations" ||
-    name === "rooms" ||
-    name === "users"
-  ) {
-    if (!isAdmin()) {
-      return showToast("Access denied.");
-    }
+  if ((name === "organizations" || name === "users") && !isAdmin()) {
+    return showToast("Only administrators can delete these records.");
+  }
+  if (name === "rooms" && !(isAdmin() || isOfficer())) {
+    return showToast("Access denied.");
   }
 
   if (name === "events" && !(isAdmin() || isOfficer())) {
@@ -2563,6 +2662,51 @@ window.closeModal = () => {
   $("modalOverlay").classList.add("hidden");
   $("modalBody").innerHTML = "";
   editingId = null;
+};
+
+window.editStudentOrganization = async uid => {
+  if (!isOfficer() || !currentUser.organizationId) {
+    return showToast("Only assigned Organization Officers can edit assignments.");
+  }
+  const target = getById("users", uid);
+  if (!target || target.role !== "Student" || target.status !== "Active" ||
+      target.organizationId !== currentUser.organizationId) {
+    return showToast("You can only remove students from your own organization.");
+  }
+  if (!confirm(`Remove ${target.fullName || "this student"} from ${organizationName(currentUser.organizationId)}? The student will become unassigned.`)) return;
+  try {
+    await updateDoc(doc(db,"users",uid), {
+      organizationId: "",
+      updatedAt: serverTimestamp()
+    });
+    showToast("Student removed from organization.");
+    await navigate("students");
+  } catch (error) {
+    console.error(error);
+    showToast(error.message || "Unable to remove student.");
+  }
+};
+
+window.assignStudentToOrg = async uid => {
+  if (!isOfficer() || !currentUser.organizationId) {
+    return showToast("You must be an assigned Organization Officer.");
+  }
+  const target = getById("users", uid);
+  if (!target || target.role !== "Student" || target.status !== "Active" || target.organizationId) {
+    return showToast("Only active, unassigned students can be assigned.");
+  }
+  if (!confirm(`Assign ${target.fullName || "this student"} to ${organizationName(currentUser.organizationId)}?`)) return;
+  try {
+    await updateDoc(doc(db,"users",uid), {
+      organizationId: currentUser.organizationId,
+      updatedAt: serverTimestamp()
+    });
+    showToast("Student assigned successfully.");
+    await navigate("students");
+  } catch (error) {
+    console.error(error);
+    showToast(error.message || "Unable to assign student.");
+  }
 };
 
 /* =====================================
@@ -2899,15 +3043,14 @@ window.changeStatus = async (name,id,status) => {
     );
   }
 
-  if (name === "reservations" && !isAdmin()) {
-    return showToast(
-      "Only administrators can review reservations."
-    );
+    if (name === "reservations" && !(isAdmin() || isOfficer())) {
+    return showToast("Only administrators and organization officers can review reservations.");
   }
 
-  const item = getById(name,id);
+    const item = getById(name,id);
 
   if (!item) return;
+
 
   if (
     name === "events" &&
